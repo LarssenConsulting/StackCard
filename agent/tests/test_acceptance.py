@@ -36,6 +36,7 @@ from discover_agent.sections import (
     restart_needed,
     run_all,
     site_dependencies,
+    ssh,
 )
 
 ALL_DUE = {"integrity", "code_patterns"}
@@ -239,6 +240,11 @@ def registry(host, **extra):
         ),
         # Nothing to upgrade, nothing held, fresh package lists: no `apt-get update` is run.
         "mounts": partial(mounts.collect, run_full=lambda cmd, **kw: (0, "/ /dev/sda1 ext4 rw,relatime\n", "")),
+        "ssh": partial(
+            ssh.collect, reader=lambda path: None, exists=lambda path: path == ssh.SSHD,
+            run_full=lambda cmd, **kw: (0, "port 22\nkexalgorithms mlkem768x25519-sha256,curve25519-sha256\n", "")
+            if cmd[1] == "-T" else (0, "", "OpenSSH_9.6p1 Ubuntu-3ubuntu13.5, OpenSSL 3.0.13 30 Jan 2024\n"),
+        ),
         "apt_updates": partial(
             apt_updates.collect, runner=lambda cmd, **kw: "", run_full=None, refresh_hours=6,
             stat=lambda path: types.SimpleNamespace(st_mtime=time.time() - 60), listdir=lambda p: [],

@@ -460,6 +460,105 @@
         }
       }
     },
+    "ssh": {
+      "collected_at": "2026-11-01T08:00:00Z",
+      "sha256": "1ec937bd61940ec38755a9dbf8fb31c061980ce70cd04d3bc81d5b190212ea4a",
+      "error": null,
+      "source_errors": {},
+      "data": {
+        "version": "9.6p1",
+        "build": "Ubuntu-3ubuntu13.5",
+        "openssl": "OpenSSL 3.0.13 30 Jan 2024",
+        "config": {
+          "port": [
+            "22"
+          ],
+          "addressfamily": [
+            "any"
+          ],
+          "listenaddress": [
+            "[::]:22",
+            "0.0.0.0:22"
+          ],
+          "permitrootlogin": [
+            "without-password"
+          ],
+          "passwordauthentication": [
+            "no"
+          ],
+          "pubkeyauthentication": [
+            "yes"
+          ],
+          "kbdinteractiveauthentication": [
+            "no"
+          ],
+          "usepam": [
+            "yes"
+          ],
+          "authorizedkeysfile": [
+            ".ssh/authorized_keys .ssh/authorized_keys2"
+          ],
+          "hostkey": [
+            "/etc/ssh/ssh_host_rsa_key",
+            "/etc/ssh/ssh_host_ed25519_key"
+          ],
+          "ciphers": [
+            "chacha20-poly1305@openssh.com",
+            "aes128-ctr",
+            "aes192-ctr",
+            "aes256-ctr",
+            "aes128-gcm@openssh.com",
+            "aes256-gcm@openssh.com"
+          ],
+          "macs": [
+            "umac-64-etm@openssh.com",
+            "umac-128-etm@openssh.com",
+            "hmac-sha2-256-etm@openssh.com",
+            "hmac-sha2-512-etm@openssh.com"
+          ],
+          "kexalgorithms": [
+            "sntrup761x25519-sha512@openssh.com",
+            "curve25519-sha256",
+            "curve25519-sha256@libssh.org",
+            "ecdh-sha2-nistp256",
+            "diffie-hellman-group-exchange-sha256"
+          ],
+          "hostkeyalgorithms": [
+            "ssh-ed25519",
+            "ecdsa-sha2-nistp256",
+            "rsa-sha2-512",
+            "rsa-sha2-256"
+          ],
+          "pubkeyacceptedalgorithms": [
+            "ssh-ed25519",
+            "ecdsa-sha2-nistp256",
+            "sk-ssh-ed25519@openssh.com",
+            "rsa-sha2-512",
+            "rsa-sha2-256"
+          ],
+          "x11forwarding": [
+            "yes"
+          ],
+          "allowtcpforwarding": [
+            "yes"
+          ]
+        },
+        "host_keys": [
+          {
+            "path": "/etc/ssh/ssh_host_ed25519_key",
+            "type": "ssh-ed25519",
+            "bits": 256,
+            "fingerprint": "SHA256:kG4rYF3pqEuJ83A0YTeSib5heRlIT4ULmGlwNqZVkZY"
+          },
+          {
+            "path": "/etc/ssh/ssh_host_rsa_key",
+            "type": "ssh-rsa",
+            "bits": 3072,
+            "fingerprint": "SHA256:ImaJgHXekozv6opaKQbhq5qIlYdAPIcLBE+/a+kekl8"
+          }
+        ]
+      }
+    },
     "php": {
       "collected_at": "2026-11-01T08:00:00Z",
       "sha256": "ae1517254ae5272c35a3bd38f5e0b3e2f59ac79f4ea3aed383dab80cd2f065f7",

@@ -8,6 +8,7 @@ use App\Models\Server;
 use App\Models\ServerSection;
 use App\Models\ServerUpdate;
 use App\Support\FirewallStatus;
+use App\Support\SshStatus;
 use App\Models\Snapshot;
 use App\Models\SiteDomain;
 use Illuminate\Support\Arr;
@@ -87,6 +88,7 @@ class IngestSnapshot
         $this->storeMysql($server, $snapshot['mysql'] ?? null);
         $this->storeSections($server, $sections);
         $this->storeFirewall($server, $sections);
+        $this->storeSsh($server, $sections);
         $this->storeUpdates($server, $sections);
 
         return $record;
@@ -148,6 +150,24 @@ class IngestSnapshot
             $server->forceFill(['firewall_engines' => FirewallStatus::engines(null, $server->ufw_status)]);
         } elseif (($network['error'] ?? null) === null && is_array($network['data'] ?? null)) {
             $server->forceFill(['firewall_engines' => FirewallStatus::engines($network['data'], $server->ufw_status)]);
+        }
+    }
+
+    /**
+     * OpenSSH summary (SshStatus) from a valid `ssh` section. No sshd (`not_installed`) clears it; a section
+     * in error or not sent (agent before 0.8) keeps the last answer. Saved by storeUpdates.
+     */
+    private function storeSsh(Server $server, array $sections): void
+    {
+        $ssh = $sections['ssh'] ?? null;
+        if ($ssh === null) {
+            return;
+        }
+        $error = $ssh['error'] ?? null;
+        if ($error === 'not_installed') {
+            $server->forceFill(SshStatus::summary(null));
+        } elseif ($error === null && is_array($ssh['data'] ?? null)) {
+            $server->forceFill(SshStatus::summary($ssh['data']));
         }
     }
 

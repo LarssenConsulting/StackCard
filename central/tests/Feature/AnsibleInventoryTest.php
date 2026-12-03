@@ -182,3 +182,19 @@ it('does not emit empty update groups', function () {
     expect(readApi($this, $this->token, 'inventory/ansible')->json())
         ->not->toHaveKey('updates_pending')->not->toHaveKey('security_updates')->not->toHaveKey('reboot_required');
 });
+
+it('groups servers by post-quantum key exchange and RSA from the last ssh section', function () {
+    ansibleServer('web01')->forceFill(['ssh_version' => '8.4p1', 'ssh_pq_kex' => false, 'ssh_rsa' => true])->save();
+    ansibleServer('web02')->forceFill(['ssh_version' => '10.0p2', 'ssh_pq_kex' => true, 'ssh_rsa' => false])->save();
+    ansibleServer('web03');
+
+    $response = readApi($this, $this->token, 'inventory/ansible')
+        ->assertJsonPath('ssh_without_pq_kex.hosts', ['web01'])
+        ->assertJsonPath('ssh_rsa.hosts', ['web01'])
+        ->assertJsonPath('_meta.hostvars.web01.stackcard_ssh_version', '8.4p1')
+        ->assertJsonPath('_meta.hostvars.web02.stackcard_ssh_pq_kex', true)
+        ->assertJsonPath('_meta.hostvars.web03.stackcard_ssh_pq_kex', null)
+        ->assertJsonPath('_meta.hostvars.web03.stackcard_ssh_rsa', null);
+
+    expect($response->json('all.children'))->toContain('ssh_without_pq_kex', 'ssh_rsa');
+});

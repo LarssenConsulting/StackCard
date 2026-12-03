@@ -41,6 +41,7 @@ from discover_agent.sections import (  # noqa: E402
     php,
     restart_needed,
     site_dependencies,
+    ssh,
 )
 
 REGISTRY.update(
@@ -52,6 +53,7 @@ REGISTRY.update(
     mounts=mounts.collect,
     kernel_surface=kernel_surface.collect,
     network=network.collect,
+    ssh=ssh.collect,
     php=php.collect,
     apache=apache.collect,
     site_dependencies=site_dependencies.collect,

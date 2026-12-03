@@ -6,6 +6,7 @@ use App\Models\Server;
 use App\Support\AgentRelease;
 use App\Support\DisplaySettings;
 use App\Support\FirewallStatus;
+use App\Support\SshStatus;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
@@ -55,6 +56,12 @@ class ServerInfolist
                         TextEntry::make('apache_version')->label('Apache')->placeholder('—'),
                         TextEntry::make('mysql_version')->label('MySQL / MariaDB')->placeholder('—'),
                         TextEntry::make('docker_version')->label('Docker')->placeholder('—'),
+                        TextEntry::make('ssh_version')
+                            ->label('OpenSSH')
+                            ->badge()
+                            ->color(fn (Server $record) => SshStatus::pqBadge($record->ssh_pq_kex)['color'])
+                            ->placeholder('—')
+                            ->helperText(fn (Server $record) => self::sshHelp($record)),
                         TextEntry::make('firewall_engines')
                             ->label('Pare-feu')
                             ->badge()
@@ -88,6 +95,20 @@ class ServerInfolist
                     ]),
                 TextEntry::make('notes')->label('Notes')->placeholder('—')->columnSpanFull(),
             ]);
+    }
+
+    /** Post-quantum key exchange and RSA, detailed in the « SSH » tab. */
+    private static function sshHelp(Server $record): string
+    {
+        if ($record->ssh_pq_kex === null) {
+            return 'Non déterminé : il faut un inventaire avec la section ssh (agent 0.8 ou plus récent)';
+        }
+
+        return implode(' · ', [
+            SshStatus::pqBadge($record->ssh_pq_kex)['label'],
+            $record->ssh_rsa ? 'RSA accepté' : 'RSA non accepté',
+            'Détail dans l’onglet « SSH »',
+        ]);
     }
 
     /** UFW state and policies, and what the badge does not show. */

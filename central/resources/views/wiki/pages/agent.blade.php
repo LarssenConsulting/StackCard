@@ -10,6 +10,7 @@
         ['restart_needed', 'services qui tournent encore sur d’anciennes bibliothèques (needrestart)'],
         ['kernel_surface', 'quelques valeurs sysctl, modules chargés, surcharges modprobe'],
         ['network', 'ports en écoute, nftables, iptables, Fail2Ban, UFW'],
+        ['ssh', 'version d’OpenSSH (sshd -V), configuration effective de sshd (sshd -T : échanges de clés, algorithmes, authentification) et clés hôte (type, taille, empreinte ; jamais la clé privée)'],
         ['php', 'directives PHP effectives par version, pools PHP-FPM, mode PHP de chaque site'],
         ['apache', 'modules chargés, vhosts et quelques directives choisies'],
         ['site_dependencies', 'paquets Composer et applications connues, par dossier d’application'],
@@ -74,7 +75,7 @@ sudo discover-agent enroll --url https://central.example.com --token &lt;jeton&g
     <h2 id="sections">Les sections</h2>
     <p>
         En plus de l’inventaire de base (identité, IP, sites Apache, bases MySQL, Node, Docker, UFW), l’agent envoie
-        <strong>16 sections d’état</strong>, affichées dans l’onglet « État détaillé » de la fiche serveur. Chaque section
+        <strong>17 sections d’état</strong>, affichées dans l’onglet « État détaillé » de la fiche serveur. Chaque section
         porte sa date de collecte, son empreinte et une éventuelle erreur : une liste vide veut dire « lu, rien trouvé »,
         une valeur absente veut dire « non lu ».
     </p>

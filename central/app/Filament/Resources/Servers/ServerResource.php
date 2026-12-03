@@ -15,6 +15,7 @@ use App\Filament\Resources\Servers\RelationManagers\NodeAppsRelationManager;
 use App\Filament\Resources\Servers\RelationManagers\SectionsRelationManager;
 use App\Filament\Resources\Servers\RelationManagers\SitesRelationManager;
 use App\Filament\Resources\Servers\RelationManagers\SnapshotsRelationManager;
+use App\Filament\Resources\Servers\RelationManagers\SshRelationManager;
 use App\Filament\Resources\Servers\RelationManagers\UpdatesRelationManager;
 use App\Filament\Resources\Servers\Schemas\ServerForm;
 use App\Filament\Resources\Servers\Schemas\ServerInfolist;
@@ -64,6 +65,7 @@ class ServerResource extends Resource
             DockerContainersRelationManager::class,
             FirewallRulesRelationManager::class,
             BootRelationManager::class,
+            SshRelationManager::class,
             DatabasesRelationManager::class,
             DbUsersRelationManager::class,
             SectionsRelationManager::class,

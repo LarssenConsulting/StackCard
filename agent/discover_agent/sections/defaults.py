@@ -36,3 +36,18 @@ CODE_PATTERNS = (
 
 # Apache directives reported with file, line and value (canonical spelling).
 APACHE_DIRECTIVES = ("Protocols", "VirtualDocumentRoot", "LimitRequestFieldSize", "AllowOverride")
+
+# `sshd -T` settings reported by the `ssh` section (lower case, as sshd prints them). sshd -T holds no
+# secret; the list keeps the section on what decides SSH exposure and the crypto in use.
+SSHD_LIST_KEYS = (
+    "kexalgorithms", "hostkeyalgorithms", "pubkeyacceptedalgorithms", "casignaturealgorithms",
+    "hostbasedacceptedalgorithms", "ciphers", "macs",
+)
+SSHD_KEYS = SSHD_LIST_KEYS + (
+    "port", "listenaddress", "addressfamily", "hostkey", "hostcertificate", "requiredrsasize",
+    "permitrootlogin", "passwordauthentication", "pubkeyauthentication", "kbdinteractiveauthentication",
+    "permitemptypasswords", "authenticationmethods", "usepam", "maxauthtries", "logingracetime",
+    "authorizedkeysfile", "trustedusercakeys", "revokedkeys",
+    "allowusers", "allowgroups", "denyusers", "denygroups",
+    "x11forwarding", "allowtcpforwarding", "allowagentforwarding", "gatewayports", "permittunnel",
+)

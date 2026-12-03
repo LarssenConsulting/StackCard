@@ -10,6 +10,7 @@ use App\Models\Server;
 use App\Support\AgentRelease;
 use App\Support\DisplaySettings;
 use App\Support\FirewallStatus;
+use App\Support\SshStatus;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
@@ -83,6 +84,17 @@ class ServersTable
                         false => 'Aucune règle ne filtre le trafic entrant (UFW, nftables, iptables). Le pare-feu de l’hébergeur n’est pas visible d’ici.',
                         true => 'Filtre le trafic entrant',
                     }),
+                TextColumn::make('ssh_version')
+                    ->label('OpenSSH')
+                    ->badge()
+                    ->placeholder('—')
+                    ->color(fn (Server $record) => SshStatus::pqBadge($record->ssh_pq_kex)['color'])
+                    ->description(fn (Server $record) => $record->ssh_rsa ? 'RSA accepté' : null)
+                    ->tooltip(fn (Server $record) => match ($record->ssh_pq_kex) {
+                        null => 'Pas encore déterminé : il faut un inventaire avec la section ssh (agent 0.8 ou plus récent)',
+                        false => 'N’offre pas d’échange de clés hybride post-quantique (mlkem768x25519 ou sntrup761x25519)',
+                        true => 'Offre un échange de clés hybride post-quantique',
+                    }),
                 TextColumn::make('os')->label('Système')->toggleable()->placeholder('—'),
                 TextColumn::make('sites_count')->label('Sites')->counts('sites')->sortable(),
                 TextColumn::make('databases_count')->label('Bases')->counts('databases')->sortable(),
@@ -120,6 +132,14 @@ class ServersTable
                             $query->whereJsonDoesntContain('firewall_engines', $engine);
                         }
                     }),
+                Filter::make('ssh_without_pq_kex')
+                    ->label('SSH sans KEX post-quantique')
+                    ->toggle()
+                    ->query(fn (Builder $query) => $query->where('ssh_pq_kex', false)),
+                Filter::make('ssh_rsa')
+                    ->label('SSH : RSA accepté')
+                    ->toggle()
+                    ->query(fn (Builder $query) => $query->where('ssh_rsa', true)),
                 Filter::make('reboot_required')
                     ->label('Redémarrage requis')
                     ->toggle()

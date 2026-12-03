@@ -46,6 +46,10 @@ class AnsibleInventoryController extends Controller
                 'stackcard_updates_pending' => $known ? $server->updates_count : null,
                 'stackcard_security_updates_pending' => $known ? $server->security_updates_count : null,
                 'stackcard_reboot_required' => $server->reboot_required,
+                // Digits, dots and `p` only (SshStatus::version): nothing Jinja could read.
+                'stackcard_ssh_version' => $server->ssh_version,
+                'stackcard_ssh_pq_kex' => $server->ssh_pq_kex,
+                'stackcard_ssh_rsa' => $server->ssh_rsa,
             ];
 
             if (preg_match('/Ubuntu (\d{2})\.(\d{2})/', (string) $server->os, $m)) {
@@ -72,6 +76,13 @@ class AnsibleInventoryController extends Controller
             // Reboot comes from the kernel section (older agents send it too), not from the updates state.
             if ($server->reboot_required) {
                 $groups['reboot_required'][] = $slug;
+            }
+            // From the last valid ssh section (agent 0.8); unknown is in neither group.
+            if ($server->ssh_pq_kex === false) {
+                $groups['ssh_without_pq_kex'][] = $slug;
+            }
+            if ($server->ssh_rsa === true) {
+                $groups['ssh_rsa'][] = $slug;
             }
         }
 

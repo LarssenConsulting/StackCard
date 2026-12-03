@@ -26,7 +26,8 @@ Le central expose un inventaire dynamique, `GET /api/v1/inventory/ansible`, et l
   `stackcard_updates_pending`, `stackcard_security_updates_pending` (nombres de mises à jour APT en attente) et
   `stackcard_reboot_required` (booléen, issu de la section `kernel`, indépendant de l'état des mises à jour). Les deux
   compteurs valent `null` quand l'état est `unknown` ; `stackcard_reboot_required` vaut `null` seulement si
-  l'agent ne l'a jamais communiqué.
+  l'agent ne l'a jamais communiqué. `stackcard_ssh_version` (ex. `9.6p1`), `stackcard_ssh_pq_kex` et
+  `stackcard_ssh_rsa` (booléens) viennent de la dernière section `ssh` valide (agent 0.8) et valent `null` sinon.
 - Groupes, émis seulement s'ils ne sont pas vides : `ubuntu_22_04`, `ubuntu_24_04`, `ubuntu_26_04` (selon l'OS),
   `apache`, `mysql`, `docker` (service détecté) et `stale` (serveur muet depuis plus de 3 h : ses données et son
   adresse peuvent être périmées). Le groupe `all` liste tous les hôtes et ces groupes.
@@ -35,6 +36,10 @@ Le central expose un inventaire dynamique, `GET /api/v1/inventory/ansible`, et l
   requis ; ce groupe ne dépend pas de l'état des mises à jour : un agent plus ancien l'alimente aussi). Ils reposent sur les **dernières données connues**, que l'état soit `ok` ou `stale` (cache APT de plus
   de 24 h ou dernier envoi en erreur) : mieux vaut viser un serveur de trop qu'en oublier un. Un serveur `unknown`
   (agent antérieur à la 0.6, aucune donnée valide reçue) n'est dans ni `updates_pending` ni `security_updates`.
+- Groupes SSH (agent 0.8), émis seulement s'ils ne sont pas vides : `ssh_without_pq_kex` (sshd ne propose aucun
+  échange de clés hybride post-quantique, `mlkem768x25519-sha256` ou `sntrup761x25519-sha512`) et `ssh_rsa` (clé
+  hôte RSA chargée ou clés utilisateur RSA acceptées par `PubkeyAcceptedAlgorithms`). Un serveur dont la section
+  `ssh` n'a jamais été reçue n'est dans aucun des deux.
 
 ## Mises à jour APT : cibler les serveurs et régler l'agent
 
