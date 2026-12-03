@@ -37,7 +37,7 @@ Le central expose un inventaire dynamique, `GET /api/v1/inventory/ansible`, et l
   de 24 h ou dernier envoi en erreur) : mieux vaut viser un serveur de trop qu'en oublier un. Un serveur `unknown`
   (agent antérieur à la 0.6, aucune donnée valide reçue) n'est dans ni `updates_pending` ni `security_updates`.
 - Groupes SSH (agent 0.8), émis seulement s'ils ne sont pas vides : `ssh_without_pq_kex` (sshd ne propose aucun
-  échange de clés hybride post-quantique, `mlkem768x25519-sha256` ou `sntrup761x25519-sha512`) et `ssh_rsa` (clé
+  échange de clés hybride post-quantique : `mlkem768x25519-sha256`, `mlkem768nistp256-sha256`, `sntrup761x25519-sha512`, ou toute variante `mlkem*` / `sntrup*`) et `ssh_rsa` (clé
   hôte RSA chargée ou clés utilisateur RSA acceptées par `PubkeyAcceptedAlgorithms`). Un serveur dont la section
   `ssh` n'a jamais été reçue n'est dans aucun des deux.
 

@@ -46,8 +46,10 @@ RUNNER_VERSION_FILE = "bin/Runner.Listener.deps.json"
 _NO_LOGIN_SHELLS = ("nologin", "false", "sync", "halt", "shutdown")
 _RUNNER_UNIT = re.compile(r"actions\.runner\..+\.service\Z")
 _RUNNER_VERSION = re.compile(r'"Runner\.Listener/(\d+\.\d+\.\d+[0-9A-Za-z.\-]*)"')
+# Any `ssh-*` name, so new key types (`ssh-mldsa44-ed25519@openssh.com`, OpenSSH 10.4) still count: no
+# authorized_keys option starts with `ssh-`, and a row needs a blob that names the same type.
 _KEY_TYPE = re.compile(
-    r"(?:ssh-(?:rsa|dss|ed25519)|ecdsa-sha2-nistp\d+|sk-(?:ssh-ed25519|ecdsa-sha2-nistp\d+))"
+    r"(?:ssh-[a-z0-9][a-z0-9-]*|ecdsa-sha2-nistp\d+|sk-(?:ssh-ed25519|ecdsa-sha2-nistp\d+))"
     r"(?:-cert-v01)?(?:@openssh\.com)?\Z"
 )
 # `#include`, `#includedir` and `#<uid>` are sudoers syntax, not comments.

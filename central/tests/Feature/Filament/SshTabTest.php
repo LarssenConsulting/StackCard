@@ -41,6 +41,7 @@ it('shows the version, the key exchange, RSA use and the host keys', function ()
         'host_keys' => [
             ['path' => '/etc/ssh/ssh_host_ed25519_key', 'type' => 'ssh-ed25519', 'bits' => 256, 'fingerprint' => 'SHA256:ed'],
             ['path' => '/etc/ssh/ssh_host_rsa_key', 'type' => 'ssh-rsa', 'bits' => 2048, 'fingerprint' => 'SHA256:rsa'],
+            ['path' => '/etc/ssh/ssh_host_mldsa_key', 'type' => 'ssh-mldsa44-ed25519@openssh.com', 'bits' => null, 'fingerprint' => 'SHA256:pq'],
             'not a row',
             ['path' => '/etc/ssh/broken'],
         ],
@@ -60,13 +61,15 @@ it('shows the version, the key exchange, RSA use and the host keys', function ()
         ->assertSee('1 clé(s) RSA dans les authorized_keys', false)
         ->assertSee('prohibit-password')
         ->assertSee('SHA256:rsa')
+        ->assertSee('ssh-mldsa44-ed25519@openssh.com')
         ->assertDontSee('/etc/ssh/broken');
 
     expect(SshRelationManager::summaryData($this->server))
         ->rsaUserAccepted->toBeTrue()
         ->rsaAuthorizedKeys->toBe(1)
         ->pqOffered->toBe(['sntrup761x25519-sha512@openssh.com'])
-        ->and(SshRelationManager::hostKeyRows($this->server))->toHaveCount(2);
+        ->pqHostKeys->toBe(['ssh-mldsa44-ed25519@openssh.com'])
+        ->and(SshRelationManager::hostKeyRows($this->server))->toHaveCount(3);
 });
 
 it('says when the agent has not reported SSH yet', function () {

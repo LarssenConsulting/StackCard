@@ -55,7 +55,11 @@ class SshRelationManager extends RelationManager
                 TextColumn::make('type')
                     ->label('Type')
                     ->badge()
-                    ->color(fn (string $state) => SshStatus::isRsa($state) ? 'warning' : 'gray'),
+                    ->color(fn (string $state) => match (true) {
+                        SshStatus::isPqSignature($state) => 'success',
+                        SshStatus::isRsa($state) => 'warning',
+                        default => 'gray',
+                    }),
                 TextColumn::make('bits')->label('Taille')->placeholder('—')->suffix(' bits'),
                 TextColumn::make('fingerprint')->label('Empreinte')->fontFamily('mono')->wrap(),
             ]);
@@ -76,7 +80,7 @@ class SshRelationManager extends RelationManager
                 $lists[] = ['label' => $label, 'values' => array_map(fn (string $value) => [
                     'name' => $value,
                     'tone' => match (true) {
-                        SshStatus::isPq($value) => 'pq',
+                        SshStatus::isPq($value), SshStatus::isPqSignature($value) => 'pq',
                         SshStatus::isRsa($value) => 'rsa',
                         default => null,
                     },
@@ -91,6 +95,7 @@ class SshRelationManager extends RelationManager
             'pq' => SshStatus::pqBadge($summary['ssh_pq_kex']),
             'pqOffered' => array_values(array_filter(SshStatus::strings($config['kexalgorithms'] ?? null), [SshStatus::class, 'isPq'])),
             'rsaHostKeys' => SshStatus::rsaHostKeys($data['host_keys'] ?? null),
+            'pqHostKeys' => SshStatus::pqHostKeyTypes($data['host_keys'] ?? null),
             'rsaUserAccepted' => $config === null ? null
                 : array_filter(SshStatus::strings($config['pubkeyacceptedalgorithms'] ?? null), [SshStatus::class, 'isRsa']) !== [],
             'rsaAuthorizedKeys' => self::rsaAuthorizedKeys($server),

@@ -47,6 +47,17 @@
             @elseif ($pq['color'] === 'danger')
                 <span class="sc-ssh-sub">mlkem768x25519 dès OpenSSH 9.9, sntrup761x25519 dès 8.5</span>
             @endif
+            @if ($version !== null)
+                <span class="sc-ssh-sub">Clé hôte post-quantique :
+                    @if ($pqHostKeys === [])
+                        aucune
+                    @else
+                        @foreach ($pqHostKeys as $type)
+                            <code class="sc-ssh-chip sc-ssh-chip-pq">{{ $type }}</code>
+                        @endforeach
+                    @endif
+                </span>
+            @endif
         </div>
 
         <div class="sc-ssh-tile">

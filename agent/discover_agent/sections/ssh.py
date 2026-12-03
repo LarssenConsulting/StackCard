@@ -17,7 +17,7 @@ import re
 from discover_agent import util
 from discover_agent.sections.core import Collected, read_source
 from discover_agent.sections.defaults import SSHD_KEYS, SSHD_LIST_KEYS
-from discover_agent.sections.persistence import _decode_key, _fingerprint
+from discover_agent.sections.persistence import _KEY_TYPE, _decode_key, _fingerprint
 
 SSHD = "/usr/sbin/sshd"
 CLEAN_ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C"}
@@ -26,10 +26,7 @@ _VERSION = re.compile(
     # The crypto library is whatever follows the comma (OpenSSL on Ubuntu, LibreSSL elsewhere).
     r"OpenSSH_(\d+\.\d+(?:p\d+)?)(?:[ \t]+([^,\r\n]+?))?(?:,[ \t]*([^\r\n]*?))?[ \t]*$", re.MULTILINE
 )
-_KEY_LINE = re.compile(
-    r"(ssh-rsa|ssh-dss|ssh-ed25519|ecdsa-sha2-nistp(\d+)|sk-ssh-ed25519@openssh\.com"
-    r"|sk-ecdsa-sha2-nistp(\d+)@openssh\.com)[ \t]+(\S+)"
-)
+_CURVE = re.compile(r"(?:sk-)?ecdsa-sha2-nistp(\d+)(?:@openssh\.com)?\Z")
 
 
 def parse_version(text):
@@ -77,12 +74,15 @@ def _read_string(blob, pos):
     return blob[pos:pos + size], pos + size
 
 
-def key_bits(key_type, blob, curve=None):
-    """Size of the key: modulus of RSA, p of DSA, the curve otherwise."""
+def key_bits(key_type, blob):
+    """Size of the key: modulus of RSA, p of DSA, the curve of EC keys; None for any other type
+    (a hybrid post-quantum key such as `ssh-mldsa44-ed25519@openssh.com` has no single size)."""
     if key_type in ("ssh-ed25519", "sk-ssh-ed25519@openssh.com"):
         return 256
-    if curve:
-        return int(curve)
+    if curve := _CURVE.match(key_type):
+        return int(curve.group(1))
+    if key_type not in ("ssh-rsa", "ssh-dss"):
+        return None
     try:
         _, pos = _read_string(blob, 0)  # key type
         if key_type == "ssh-rsa":
@@ -94,16 +94,16 @@ def key_bits(key_type, blob, curve=None):
 
 
 def parse_public_key(text):
-    """(type, bits, fingerprint) of the first key line of a `.pub` file, None if there is none."""
+    """(type, bits, fingerprint) of the first key line of a `.pub` file, None if there is none.
+    Any key type is taken, known or not, as long as the decoded blob names the same type."""
     for line in text.splitlines():
-        match = _KEY_LINE.match(line.strip())
-        if match is None:
+        words = line.split()
+        if len(words) < 2 or not _KEY_TYPE.match(words[0]) or "-cert-" in words[0]:
             continue
-        key_type = match.group(1)
-        blob = _decode_key(key_type, match.group(4))
+        blob = _decode_key(words[0], words[1])
         if blob is None:
             return None
-        return key_type, key_bits(key_type, blob, match.group(2) or match.group(3)), _fingerprint(blob)
+        return words[0], key_bits(words[0], blob), _fingerprint(blob)
     return None
 
 

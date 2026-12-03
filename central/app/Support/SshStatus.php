@@ -6,19 +6,19 @@ namespace App\Support;
  * OpenSSH summary derived at each inventory from the `ssh` section (agent 0.8), stored in
  * `servers.ssh_version`, `ssh_pq_kex` and `ssh_rsa`. Untrusted agent data: anything malformed is unknown.
  *
- * - `pq_kex`: the server offers a hybrid post-quantum key exchange (ML-KEM or Streamlined NTRU Prime with
- *   X25519). Clients pick the first algorithm of their own list the server offers, and recent clients put
- *   these first, so "offered" is what matters. It protects sessions recorded today from later decryption.
+ * - `pq_kex`: the server offers a hybrid post-quantum key exchange (ML-KEM with X25519 or NIST P-256, or
+ *   Streamlined NTRU Prime with X25519), recognised by prefix so later variants count too. Clients pick
+ *   the first algorithm of their own list the server offers, and recent clients put these first, so
+ *   "offered" is what matters. It protects sessions recorded today from later decryption.
  * - `rsa`: RSA is still in use, through an RSA host key or RSA user keys being accepted.
  */
 class SshStatus
 {
-    /** Hybrid post-quantum key exchanges of OpenSSH (sntrup761 since 8.5, ML-KEM since 9.9). */
-    public const PQ_KEX = [
-        'mlkem768x25519-sha256',
-        'sntrup761x25519-sha512',
-        'sntrup761x25519-sha512@openssh.com',
-    ];
+    /** Prefixes of the hybrid post-quantum key exchanges (sntrup761x25519 since OpenSSH 8.5, mlkem768x25519 since 9.9, mlkem768nistp256 later). */
+    public const PQ_KEX_PREFIXES = ['mlkem', 'sntrup'];
+
+    /** Post-quantum signatures in key and algorithm names (`ssh-mldsa44-ed25519@openssh.com` since OpenSSH 10.4). */
+    public const PQ_SIGNATURE_MARKS = ['mldsa', 'slhdsa'];
 
     /** @return array{ssh_version: ?string, ssh_pq_kex: ?bool, ssh_rsa: ?bool} */
     public static function summary(?array $data): array
@@ -41,7 +41,7 @@ class SshStatus
     /** @param array<string, mixed> $config */
     public static function pqKex(array $config): bool
     {
-        return array_intersect(self::strings($config['kexalgorithms'] ?? null), self::PQ_KEX) !== [];
+        return array_filter(self::strings($config['kexalgorithms'] ?? null), [self::class, 'isPq']) !== [];
     }
 
     /** RSA host keys loaded, or RSA signatures accepted for user keys. */
@@ -72,9 +72,41 @@ class SshStatus
         return str_starts_with($algorithm, 'ssh-rsa') || str_starts_with($algorithm, 'rsa-sha2-');
     }
 
+    /** A hybrid post-quantum key exchange. */
     public static function isPq(string $algorithm): bool
     {
-        return in_array($algorithm, self::PQ_KEX, true);
+        foreach (self::PQ_KEX_PREFIXES as $prefix) {
+            if (str_starts_with($algorithm, $prefix)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** A key type or signature algorithm with a post-quantum part (hybrid or not). */
+    public static function isPqSignature(string $algorithm): bool
+    {
+        foreach (self::PQ_SIGNATURE_MARKS as $mark) {
+            if (str_contains($algorithm, $mark)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** @return list<string> types of the post-quantum host keys loaded */
+    public static function pqHostKeyTypes(mixed $hostKeys): array
+    {
+        $types = [];
+        foreach (is_array($hostKeys) ? $hostKeys : [] as $key) {
+            if (is_array($key) && is_string($key['type'] ?? null) && self::isPqSignature($key['type'])) {
+                $types[] = $key['type'];
+            }
+        }
+
+        return array_values(array_unique($types));
     }
 
     /** @return array{label: string, color: string} badge of the post-quantum key exchange */

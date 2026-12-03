@@ -18,7 +18,21 @@ function sshData(array $kex, array $pubkey = ['ssh-ed25519'], array $hostKeys = 
 it('sees a hybrid post-quantum key exchange offered by sshd', function () {
     expect(SshStatus::summary(sshData(['mlkem768x25519-sha256', 'curve25519-sha256']))['ssh_pq_kex'])->toBeTrue()
         ->and(SshStatus::summary(sshData(['sntrup761x25519-sha512@openssh.com']))['ssh_pq_kex'])->toBeTrue()
+        ->and(SshStatus::summary(sshData(['mlkem768nistp256-sha256', 'ecdh-sha2-nistp256']))['ssh_pq_kex'])->toBeTrue()
         ->and(SshStatus::summary(sshData(['curve25519-sha256', 'ecdh-sha2-nistp256']))['ssh_pq_kex'])->toBeFalse();
+});
+
+it('recognises post-quantum signatures, hybrid or not', function () {
+    $keys = [
+        ['path' => '/etc/ssh/ssh_host_mldsa_key', 'type' => 'ssh-mldsa44-ed25519@openssh.com', 'bits' => null, 'fingerprint' => 'SHA256:pq'],
+        ['path' => '/etc/ssh/ssh_host_ed25519_key', 'type' => 'ssh-ed25519', 'bits' => 256, 'fingerprint' => 'SHA256:ed'],
+    ];
+
+    expect(SshStatus::isPqSignature('ssh-mldsa44-ed25519@openssh.com'))->toBeTrue()
+        ->and(SshStatus::isPqSignature('ssh-mldsa44-ed25519-cert-v01@openssh.com'))->toBeTrue()
+        ->and(SshStatus::isPqSignature('ssh-ed25519'))->toBeFalse()
+        ->and(SshStatus::pqHostKeyTypes($keys))->toBe(['ssh-mldsa44-ed25519@openssh.com'])
+        ->and(SshStatus::summary(sshData([], ['ssh-mldsa44-ed25519@openssh.com'], $keys))['ssh_rsa'])->toBeFalse();
 });
 
 it('sees RSA through a host key or accepted user keys', function () {

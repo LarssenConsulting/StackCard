@@ -465,6 +465,19 @@ class AuthorizedKeysTest(unittest.TestCase):
         self.assertCountEqual([k["comment"] for k in result.data["authorized_keys"]], ["bob@host", None])
         self.assertNotIn(second, json.dumps(result.data))
 
+    def test_hybrid_post_quantum_key_is_listed(self):
+        # Real ssh-mldsa44-ed25519@openssh.com public key (OpenSSH 10.4+), generated for this test.
+        line = "ssh-mldsa44-ed25519@openssh.com AAAAH3NzaC1tbGRzYTQ0LWVkMjU1MTlAb3BlbnNzaC5jb20AAAVAzB54UnxhpEhPLNnewNU5fPzvGnlZ8Y6wve2eY29tRvLNoBLDluNXZHz+lpwO0jgBgdvxo0rPX80F70w8lfwhJOGc7mkuXNoOv+GEFcljvYPgii9PQUK8xglTUILeb16K5qbhOvKXodKe9fXhyxaTZEN6LE1Kcwp1GQhd+L/jvHafqVFHcyVS92paEN03IW6KelREJs1F5ugKtId71ylh7UzZy3S9bibTCdszy5TnwCMl9pPWF2rrDHyNGHctKHdVC36PWR5wUMi3RxKr8ZTXPSC/iEDiMD8e2P8WPJqF9eL+ZKMqfQmUHN3vTrED1WviLX99AIdOp4ef9YT/mauBJsFAnFLhvfFeNtwIVZvUrV/fxMuVh2rIlACjuHihZ+WMkFe1kzSDoJB4sIImRrZ6x4vYfo179vDKPqTBF+sCdpLvrqjZy+SpsWQRJ040dH5Qi/XelsQv7R19ScEnmv1e3KRYZ09zPpzGW5KmKtfnnDCy2xJJe8KvLxJ706IUdjkxp4Sc1M1Mh8epBzPP7D3PYjUvvyVns+SKaJNPdkGZmsYBYo7pFaMLIU2SYE8Epb9o5xmqYD46E/hOdoh22yPbpHTspysGvnpZU6aMotL0PAB0yG8OQNs5LzAZmllhyst6fm3rb//ULKqL/er3v78pdHGRPEbWg/2iRuHhd4u5yeqTDuHv0gjbXZyUbbKvywhZOy/6cJtCKVWV2NMavkClSmkEQlzVYdPHgGdcGR7zmvgEp+LqkNClhc295pINDZ5SSFYM4erSOdYyQqW15p3KfV5ABRtcvTybVOvuzI2JBuUfyLpN0Uorv9B4mym+C4NT2HRsMsYv7y9XveOWeyXIvHDo2d21YE3j+qtBuMN7PPWCm/UY6ffrVipXP02787JIhkhTdfGTFSfQs6+g2WlZ4CLgyFOwYw9qoMVb/vCvoaiR6SjrZZ7tZlASfrNg6BwK+l9jKVqOykwdHpILBG27TYXpcAnFlaJOU5qsAvPTxMfgoWRYVB+pCt/NjomFYS3Bgt5DWIw3Kvbm2SxUj/AS3gsZz0eijKK7H8BY62lTUe82I4DOhBkDa0qAe3UdC6qoe8wtl/ulC5AayG+hY/AovoacXwRXfrqiCxAA/3eyMPgj1Czy2SG+tc8ONfing058l29WkyCgZwVxs+xqNIPE83T862/ImE39lKIhH2G+0NqxKENXJ924/KffuDoP5KlKXA9l2Yrc+YDbApv3l0UR+FU7Iba0xePsoyPQCafEe8MYoHWNlolnEhai6xKJ7Xy7sKaX01ZjXZg6Ws8D+YRe/qB8pXYVgV6Phztzln+BXAW2U06fMVMrfgN1fmO7Fpgc9EaRvoc01KFcjXbvsXGR2Q47xzA6zG1+XZL3ovBZq1VFLEeNJBV1c/bLfSyqi5D/Sk+oS+VzJMoqirhgRSj4OV5irzQdO90BZySlMFtMdcxHCt9SAaLhk/WjX/kPOXz73kwMQpwaikuSBaMqAZT2eopsV+AIqMSzCmdJ6o0kDkWBHOJM5FMNt3a3VLeDBGeTNdqKNJsec146s3taOyh84u+AGwwIUgc3ImaSlbxJ6bxIYzEDVAKRoaeKweld06I2qgjeZtowlCtNPTbq1uBuCyrXR36iX3p1entejwvYg8rtbpKUxxcud6kf/ZLVmRtU9cQSHGpWAcWFLwRRVUt4jmdYqartT6nGZU69weuBiakFZeM1K8ROgm2lXafIi+Irltsj9gVYkEXhYC2kLDj/YfLm4/1wMS2lAbB1Z+Fo4ofNqrpGLDkQ47N8UyzNKSpu alice@laptop"
+        _, result = self.keys('no-pty,from="192.0.2.1" ' + line + "\n")
+        self.assertEqual(
+            [(k["type"], k["fingerprint"], k["comment"]) for k in result.data["authorized_keys"]],
+            [("ssh-mldsa44-ed25519@openssh.com", "SHA256:7t1SmfAp5jzNkE+5PSNekod/+SjHjYRY5OlOMPUf/1w", "alice@laptop")],
+        )
+
+    def test_option_named_like_a_key_type_needs_a_matching_blob(self):
+        _, result = self.keys(f"ssh-mldsa44-ed25519@openssh.com {key_blob()} x\n")
+        self.assertEqual(result.data["authorized_keys"], [])
+
     def test_certificate_has_no_fingerprint(self):
         kind = "ssh-ed25519-cert-v01@openssh.com"
         text = f"{kind} {key_blob(kind, b'a')} a\n{kind} {key_blob(kind, b'b')} b\nssh-rsa {key_blob()} c\n"

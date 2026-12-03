@@ -6,6 +6,9 @@ from discover_agent.sections import REGISTRY, SECTION_NAMES, ssh
 # Throwaway keys generated for these tests.
 RSA_PUB = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDUC5lJf3rZeffqI8VirBGC9zOxz0FZvMZYhP7wpX5lvAVhyz06izUrkhHx+KBrgiICIBMmZQfMEIZ8iuJwHm3Yyz++csqymtQmOgSpVWGTD8e7m/K4TJm4YfT3X5p9+Quys9mPc27xfWBNQQqgKHCKnlHuHjhkj3n6zT5+5mDV8B1t9ED1vRALFShGzcqLSRbb17ChxBiaMyNiB4WWrSYt3rWf2o8R/4ADLsYn+7nDWYzLgTD1euAWiHNFEn0LWR9Kjar8tWr8T1ciSqBDFQbU1XVPAoZ0lzzYJ197weB2jmAUuR6vT7sJpB50hYsxgGE2+FeMPTY8mRNvsmP+QBgE1Jixa7AODRWaNqB6GSz6R84L2X8cuiJ5Q20ZbRMngNZ9/zcSMEPOrC1J6CP82O0ZvvKe8qqvRw/HJTgWvtKf0GYarJrVnBzNtjqaeHUOpmxakKGdJrz1GTUPjHMmC3DadtzMgsVIwIWOI2oWINmflNDxuMsceRFr6eeqo62n48s= root@web01\n"
 ED25519_PUB = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC82qvIGBUZfHyv2c2CPmacXLFyGMZ8JN+SiUvrtObtd root@web01\n"
+# OpenSSH 10.4+: hybrid ML-DSA-44 + Ed25519, a type the agent does not list anywhere.
+MLDSA_PUB = "ssh-mldsa44-ed25519@openssh.com AAAAH3NzaC1tbGRzYTQ0LWVkMjU1MTlAb3BlbnNzaC5jb20AAAVAzB54UnxhpEhPLNnewNU5fPzvGnlZ8Y6wve2eY29tRvLNoBLDluNXZHz+lpwO0jgBgdvxo0rPX80F70w8lfwhJOGc7mkuXNoOv+GEFcljvYPgii9PQUK8xglTUILeb16K5qbhOvKXodKe9fXhyxaTZEN6LE1Kcwp1GQhd+L/jvHafqVFHcyVS92paEN03IW6KelREJs1F5ugKtId71ylh7UzZy3S9bibTCdszy5TnwCMl9pPWF2rrDHyNGHctKHdVC36PWR5wUMi3RxKr8ZTXPSC/iEDiMD8e2P8WPJqF9eL+ZKMqfQmUHN3vTrED1WviLX99AIdOp4ef9YT/mauBJsFAnFLhvfFeNtwIVZvUrV/fxMuVh2rIlACjuHihZ+WMkFe1kzSDoJB4sIImRrZ6x4vYfo179vDKPqTBF+sCdpLvrqjZy+SpsWQRJ040dH5Qi/XelsQv7R19ScEnmv1e3KRYZ09zPpzGW5KmKtfnnDCy2xJJe8KvLxJ706IUdjkxp4Sc1M1Mh8epBzPP7D3PYjUvvyVns+SKaJNPdkGZmsYBYo7pFaMLIU2SYE8Epb9o5xmqYD46E/hOdoh22yPbpHTspysGvnpZU6aMotL0PAB0yG8OQNs5LzAZmllhyst6fm3rb//ULKqL/er3v78pdHGRPEbWg/2iRuHhd4u5yeqTDuHv0gjbXZyUbbKvywhZOy/6cJtCKVWV2NMavkClSmkEQlzVYdPHgGdcGR7zmvgEp+LqkNClhc295pINDZ5SSFYM4erSOdYyQqW15p3KfV5ABRtcvTybVOvuzI2JBuUfyLpN0Uorv9B4mym+C4NT2HRsMsYv7y9XveOWeyXIvHDo2d21YE3j+qtBuMN7PPWCm/UY6ffrVipXP02787JIhkhTdfGTFSfQs6+g2WlZ4CLgyFOwYw9qoMVb/vCvoaiR6SjrZZ7tZlASfrNg6BwK+l9jKVqOykwdHpILBG27TYXpcAnFlaJOU5qsAvPTxMfgoWRYVB+pCt/NjomFYS3Bgt5DWIw3Kvbm2SxUj/AS3gsZz0eijKK7H8BY62lTUe82I4DOhBkDa0qAe3UdC6qoe8wtl/ulC5AayG+hY/AovoacXwRXfrqiCxAA/3eyMPgj1Czy2SG+tc8ONfing058l29WkyCgZwVxs+xqNIPE83T862/ImE39lKIhH2G+0NqxKENXJ924/KffuDoP5KlKXA9l2Yrc+YDbApv3l0UR+FU7Iba0xePsoyPQCafEe8MYoHWNlolnEhai6xKJ7Xy7sKaX01ZjXZg6Ws8D+YRe/qB8pXYVgV6Phztzln+BXAW2U06fMVMrfgN1fmO7Fpgc9EaRvoc01KFcjXbvsXGR2Q47xzA6zG1+XZL3ovBZq1VFLEeNJBV1c/bLfSyqi5D/Sk+oS+VzJMoqirhgRSj4OV5irzQdO90BZySlMFtMdcxHCt9SAaLhk/WjX/kPOXz73kwMQpwaikuSBaMqAZT2eopsV+AIqMSzCmdJ6o0kDkWBHOJM5FMNt3a3VLeDBGeTNdqKNJsec146s3taOyh84u+AGwwIUgc3ImaSlbxJ6bxIYzEDVAKRoaeKweld06I2qgjeZtowlCtNPTbq1uBuCyrXR36iX3p1entejwvYg8rtbpKUxxcud6kf/ZLVmRtU9cQSHGpWAcWFLwRRVUt4jmdYqartT6nGZU69weuBiakFZeM1K8ROgm2lXafIi+Irltsj9gVYkEXhYC2kLDj/YfLm4/1wMS2lAbB1Z+Fo4ofNqrpGLDkQ47N8UyzNKSpu root@web01\n"
+MLDSA_FINGERPRINT = "SHA256:7t1SmfAp5jzNkE+5PSNekod/+SjHjYRY5OlOMPUf/1w"
 ECDSA_PUB = "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBMDaqr0cmkLz3Wrdy4dX46+bUENXFbiNUbY65BWPEphVTOhC0kZzNviHwyY5vjuuW8xzQy0rhbS+aiUwFFGlRMhYtT0J1Sy8GVXDabJzxP8YVWxHkiIQycspOi6Y/UCKAQ== root@web01\n"
 
 VERSION_96 = "OpenSSH_9.6p1 Ubuntu-3ubuntu13.5, OpenSSL 3.0.13 30 Jan 2024\n"
@@ -155,6 +158,20 @@ class SshTest(unittest.TestCase):
     def test_without_sshd_the_section_is_not_installed(self):
         with self.assertRaises(util.NotInstalled):
             ssh.collect(**host(files={}))
+
+    def test_hybrid_post_quantum_host_key_is_kept_without_a_size(self):
+        files = dict(FILES, **{"/etc/ssh/ssh_host_ed25519_key.pub": MLDSA_PUB})
+        result = ssh.collect(**host(files=files))
+        self.assertEqual(result.source_errors, {})
+        self.assertIn(
+            {"path": "/etc/ssh/ssh_host_ed25519_key", "type": "ssh-mldsa44-ed25519@openssh.com", "bits": None,
+             "fingerprint": MLDSA_FINGERPRINT},
+            result.data["host_keys"],
+        )
+
+    def test_unknown_type_whose_blob_names_another_type_is_refused(self):
+        blob = RSA_PUB.split()[1]
+        self.assertIsNone(ssh.parse_public_key(f"ssh-mldsa44-ed25519@openssh.com {blob}\n"))
 
     def test_rsa_size_from_the_modulus(self):
         key_type, bits, _ = ssh.parse_public_key(RSA_PUB)
