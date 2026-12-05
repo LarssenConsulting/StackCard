@@ -59,12 +59,36 @@ class UpdatesRelationManager extends RelationManager
         return new HtmlString(view('filament.server-updates.summary', self::summaryData($server))->render());
     }
 
+    /**
+     * « package version » for each well-formed phased entry, sorted, without duplicates.
+     *
+     * @return array<int, string>
+     */
+    private static function phasedChips(array $phased): array
+    {
+        $chips = [];
+        foreach ($phased as $entry) {
+            $package = is_array($entry) && is_string($entry['package'] ?? null) ? trim($entry['package']) : '';
+            if ($package === '') {
+                continue;
+            }
+            $candidate = is_string($entry['candidate'] ?? null) ? trim($entry['candidate']) : '';
+            $chips[] = mb_substr($candidate === '' ? $package : "{$package} {$candidate}", 0, 255);
+        }
+        $chips = array_values(array_unique($chips));
+        sort($chips);
+
+        return $chips;
+    }
+
     /** What the tab header shows; the view escapes every string. */
     public static function summaryData($server): array
     {
         $state = $server->updatesState();
         $rebootPackages = $server->latestValidSection('kernel')?->data['reboot_required_pkgs'] ?? null;
-        $held = $server->latestValidSection('apt_updates')?->data['held'] ?? null;
+        $apt = $server->latestValidSection('apt_updates')?->data;
+        $held = $apt['held'] ?? null;
+        $phased = $apt['phased'] ?? null;
 
         return [
             'freshness' => match ($state) {
@@ -85,6 +109,8 @@ class UpdatesRelationManager extends RelationManager
             'rebootPackages' => $server->reboot_required && is_array($rebootPackages)
                 ? array_values(array_filter($rebootPackages, 'is_string')) : [],
             'held' => is_array($held) ? array_values(array_filter($held, 'is_string')) : [],
+            // Held back by Ubuntu's phased rollout (agent ≥ 0.9); null = not reported.
+            'phased' => is_array($phased) && array_is_list($phased) ? self::phasedChips($phased) : null,
             'error' => filled($server->updates_error) ? (string) $server->updates_error : null,
         ];
     }

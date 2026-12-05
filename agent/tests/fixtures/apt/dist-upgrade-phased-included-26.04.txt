@@ -1,0 +1,25 @@
+NOTE: This is only a simulation!
+      apt-get needs root privileges for real execution.
+      Keep also in mind that locking is deactivated,
+      so don't depend on the relevance to the real current situation!
+Reading package lists...
+Building dependency tree...
+Reading state information...
+Calculating upgrade...
+The following packages have been kept back:
+  php-fpm
+The following packages will be upgraded:
+  libdrm-common libdrm2 perl perl-base qemu-guest-agent ubuntu-virt
+6 upgraded, 0 newly installed, 0 to remove and 1 not upgraded.
+Inst libdrm-common [2.4.131-1] (2.4.134-3~ubuntu0.26.04.1 Ubuntu:26.04/resolute-updates [all])
+Inst libdrm2 [2.4.131-1] (2.4.134-3~ubuntu0.26.04.1 Ubuntu:26.04/resolute-updates [amd64])
+Inst perl-base [5.40.1-7ubuntu0.4] (5.40.1-7ubuntu0.5 Ubuntu:26.04/resolute-updates, Ubuntu:26.04/resolute-security [amd64])
+Inst perl [5.40.1-7ubuntu0.4] (5.40.1-7ubuntu0.5 Ubuntu:26.04/resolute-updates, Ubuntu:26.04/resolute-security [amd64])
+Inst qemu-guest-agent [1:10.2.1+ds-1ubuntu3.3] (1:10.2.1+ds-1ubuntu3.4 Ubuntu:26.04/resolute-updates [amd64])
+Inst ubuntu-virt [1:10.2.1+ds-1ubuntu3.3] (1:10.2.1+ds-1ubuntu3.4 Ubuntu:26.04/resolute-updates [amd64])
+Conf libdrm-common (2.4.134-3~ubuntu0.26.04.1 Ubuntu:26.04/resolute-updates [all])
+Conf libdrm2 (2.4.134-3~ubuntu0.26.04.1 Ubuntu:26.04/resolute-updates [amd64])
+Conf perl-base (5.40.1-7ubuntu0.5 Ubuntu:26.04/resolute-updates, Ubuntu:26.04/resolute-security [amd64])
+Conf perl (5.40.1-7ubuntu0.5 Ubuntu:26.04/resolute-updates, Ubuntu:26.04/resolute-security [amd64])
+Conf qemu-guest-agent (1:10.2.1+ds-1ubuntu3.4 Ubuntu:26.04/resolute-updates [amd64])
+Conf ubuntu-virt (1:10.2.1+ds-1ubuntu3.4 Ubuntu:26.04/resolute-updates [amd64])

@@ -57,7 +57,7 @@ Nouvelle section horaire (pas hebdomadaire) dans `agent/discover_agent/sections/
 **Réglage local** : `apt_refresh_hours` dans la section `[collect]` de `/etc/discover-agent/agent.conf`, comme `weekly_interval_days`. Défaut 6. Valeur absente, non entière ou < 1 → 6. Lu à chaque passage. Ce n'est pas un ordre du central : l'utilisateur le règle avec Ansible (ex. 1 pendant une crise, puis 6).
 
 **Lecture** (après l'éventuel rafraîchissement) :
-- Mises à jour en attente : simulation `apt-get -s` (le builder choisit `upgrade` ou `dist-upgrade` ; `dist-upgrade` recommandé pour voir aussi les nouveaux noyaux et dépendances), locale C, lecture des lignes `Inst` : paquet, architecture, version installée, version candidate, dépôts d'origine. Les paquets retenus par la mise en phase d'Ubuntu (phased updates) suivent ce que ferait `apt` : s'il ne les installerait pas, ils ne sont pas listés.
+- Mises à jour en attente : simulation `apt-get -s` (le builder choisit `upgrade` ou `dist-upgrade` ; `dist-upgrade` recommandé pour voir aussi les nouveaux noyaux et dépendances), locale C, lecture des lignes `Inst` : paquet, architecture, version installée, version candidate, dépôts d'origine. Les paquets retenus par la mise en phase d'Ubuntu (phased updates) suivent ce que ferait `apt` : s'il ne les installerait pas, ils ne sont pas dans `upgrades`. **Depuis l'agent 0.9**, ils ne disparaissent plus : quand la simulation annonce « The following upgrades have been deferred due to phasing: », une seconde simulation avec `-o APT::Get::Always-Include-Phased-Updates=true` donne leurs versions et origines, et ils sont listés à part dans `phased` (mêmes champs que `upgrades`). Sans paquet retenu, pas de seconde simulation et `phased` vaut `[]` ; seconde simulation en échec : `phased` vaut `null` avec `source_errors.phased`. Le central les compte dans `servers.phased_updates_count`, jamais dans `updates_count` ni dans les groupes Ansible : APT les installera de lui-même quand Ubuntu les ouvrira à ce serveur.
 - `security` : vrai si l'un des dépôts d'origine de la version candidate est un dépôt `-security` (ou l'équivalent Ubuntu Pro ESM sécurité, que le builder identifie).
 - Paquets bloqués : `apt-mark showhold`.
 - Redémarrage requis : **déjà remonté** par la section `kernel` (`reboot_required`, `reboot_required_pkgs`, lus dans `/var/run/reboot-required*`). La section `apt_updates` ne le duplique pas ; le central le lit dans la dernière section `kernel`.
@@ -69,6 +69,10 @@ Nouvelle section horaire (pas hebdomadaire) dans `agent/discover_agent/sections/
   "upgrades": [
     {"package": "openssl", "arch": "amd64", "installed": "3.0.13-0ubuntu3.4",
      "candidate": "3.0.13-0ubuntu3.5", "origins": ["noble-security", "noble-updates"], "security": true}
+  ],
+  "phased": [
+    {"package": "libdrm2", "arch": "amd64", "installed": "2.4.120-2build1",
+     "candidate": "2.4.122-1~ubuntu0.24.04.1", "origins": ["noble-updates"], "security": false}
   ],
   "held": ["linux-image-generic"]
 }

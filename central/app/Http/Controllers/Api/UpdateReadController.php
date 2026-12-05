@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Actions\IngestSnapshot;
 use App\Http\Controllers\Controller;
 use App\Models\Server;
 use App\Models\ServerSection;
@@ -34,6 +35,7 @@ class UpdateReadController extends Controller
             'reboot_required' => $server->reboot_required,
             'reboot_required_packages' => $kernel?->data['reboot_required_pkgs'] ?? null,
             'held' => $apt?->data['held'] ?? null,
+            'phased' => self::phased($apt?->data['phased'] ?? null),
             'collected_at' => $apt?->collected_at,
             'source_errors' => $apt?->source_errors,
             'updates' => $server->updates()->orderBy('package')->orderBy('arch')->get()
@@ -141,6 +143,21 @@ class UpdateReadController extends Controller
         }
 
         return response()->json(['data' => $data]);
+    }
+
+    /**
+     * Upgrades held back by Ubuntu's phased rollout (agent ≥ 0.9), cleaned like the pending ones and with the
+     * same fields; null when the agent did not report them.
+     */
+    private static function phased(mixed $phased): ?array
+    {
+        if (! is_array($phased) || ! array_is_list($phased)) {
+            return null;
+        }
+        $rows = IngestSnapshot::cleanUpgrades($phased);
+        usort($rows, fn (array $a, array $b) => [$a['package'], $a['arch']] <=> [$b['package'], $b['arch']]);
+
+        return array_map(fn (array $row) => array_intersect_key($row, array_flip(self::UPDATE_FIELDS)), $rows);
     }
 
     private function invalid(string $message): JsonResponse

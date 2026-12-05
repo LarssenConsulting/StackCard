@@ -23,8 +23,10 @@ Le central expose un inventaire dynamique, `GET /api/v1/inventory/ansible`, et l
 - Variables d'hôte : `ansible_host`, `ansible_port` (seulement si un port est défini), `stackcard_id`,
   `stackcard_name`, `stackcard_hostname`, `stackcard_fqdn`, `stackcard_os`, `stackcard_stale`,
   `stackcard_last_seen_at` (ISO 8601, UTC), `stackcard_updates_state` (`ok`, `stale` ou `unknown`),
-  `stackcard_updates_pending`, `stackcard_security_updates_pending` (nombres de mises à jour APT en attente) et
-  `stackcard_reboot_required` (booléen, issu de la section `kernel`, indépendant de l'état des mises à jour). Les deux
+  `stackcard_updates_pending`, `stackcard_security_updates_pending` (nombres de mises à jour APT en attente),
+  `stackcard_phased_updates` (mises à jour en diffusion progressive d'Ubuntu, qu'APT retient pour l'instant : pas en
+  attente, donc ni dans `stackcard_updates_pending` ni dans le groupe `updates_pending` ; agent 0.9) et
+  `stackcard_reboot_required` (booléen, issu de la section `kernel`, indépendant de l'état des mises à jour). Les
   compteurs valent `null` quand l'état est `unknown` ; `stackcard_reboot_required` vaut `null` seulement si
   l'agent ne l'a jamais communiqué. `stackcard_ssh_version` (ex. `9.6p1`), `stackcard_ssh_pq_kex` et
   `stackcard_ssh_rsa` (booléens) viennent de la dernière section `ssh` valide (agent 0.8) et valent `null` sinon.

@@ -56,6 +56,22 @@
         </div>
 
         <div class="sc-upd-tile">
+            <span class="sc-upd-label">Diffusion progressive</span>
+            @if ($phased === null)
+                <span class="sc-upd-sub">non relevée (agent &lt; 0.9)</span>
+            @elseif ($phased === [])
+                <span class="sc-upd-sub">aucune</span>
+            @else
+                <div class="sc-upd-chips">
+                    @foreach ($phased as $package)
+                        <code class="sc-upd-chip">{{ $package }}</code>
+                    @endforeach
+                </div>
+                <span class="sc-upd-sub">pas encore proposées à ce serveur par Ubuntu : APT les installera plus tard, rien à faire</span>
+            @endif
+        </div>
+
+        <div class="sc-upd-tile">
             <span class="sc-upd-label">Paquets retenus</span>
             @if ($held === [])
                 <span class="sc-upd-sub">aucun</span>

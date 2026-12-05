@@ -253,6 +253,16 @@
             "security": false
           }
         ],
+        "phased": [
+          {
+            "package": "libdrm2",
+            "arch": "amd64",
+            "installed": "2.4.120-2build1",
+            "candidate": "2.4.122-1~ubuntu0.24.04.1",
+            "origins": ["noble-updates"],
+            "security": false
+          }
+        ],
         "held": ["php8.3-fpm"]
       }
     },

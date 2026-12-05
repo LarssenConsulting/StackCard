@@ -45,6 +45,7 @@ class AnsibleInventoryController extends Controller
                 'stackcard_updates_state' => $updatesState,
                 'stackcard_updates_pending' => $known ? $server->updates_count : null,
                 'stackcard_security_updates_pending' => $known ? $server->security_updates_count : null,
+                'stackcard_phased_updates' => $known ? $server->phased_updates_count : null,
                 'stackcard_reboot_required' => $server->reboot_required,
                 // Digits, dots and `p` only (SshStatus::version): nothing Jinja could read.
                 'stackcard_ssh_version' => $server->ssh_version,

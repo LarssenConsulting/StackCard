@@ -407,6 +407,7 @@ paths:
                             stackcard_updates_state: {type: string, enum: [ok, stale, unknown]}
                             stackcard_updates_pending: {type: integer, nullable: true, description: Mises à jour APT en attente ; null si `unknown`.}
                             stackcard_security_updates_pending: {type: integer, nullable: true, description: Dont mises à jour de sécurité ; null si `unknown`.}
+                            stackcard_phased_updates: {type: integer, nullable: true, description: "Mises à jour en diffusion progressive Ubuntu, retenues par APT pour ce serveur : pas comptées dans `stackcard_updates_pending` ; null si `unknown` ou agent < 0.9."}
                             stackcard_reboot_required: {type: boolean, nullable: true, description: Redémarrage requis ; null si `unknown`.}
                             stackcard_ssh_version: {type: string, nullable: true, example: 9.6p1, description: Version d'OpenSSH (sshd) ; null si inconnue.}
                             stackcard_ssh_pq_kex: {type: boolean, nullable: true, description: sshd propose un échange de clés hybride post-quantique (mlkem*, sntrup*) ; null si inconnu.}
@@ -613,6 +614,31 @@ components:
           description: Paquets retenus (`apt-mark hold`). `null` si non lu.
           items:
             type: string
+        phased:
+          type: array
+          nullable: true
+          description: "Mises à jour en diffusion progressive d'Ubuntu (phased updates), qu'APT retient pour l'instant sur ce serveur et installera plus tard de lui-même : pas en attente, donc absentes de `updates`. Mêmes champs que `updates`. `null` si non lu (agent < 0.9, ou seconde simulation en échec)."
+          items:
+            type: object
+            required: [package, arch, installed_version, candidate_version, security, origins]
+            properties:
+              package:
+                type: string
+              arch:
+                type: string
+                nullable: true
+              installed_version:
+                type: string
+                nullable: true
+              candidate_version:
+                type: string
+              security:
+                type: boolean
+              origins:
+                type: array
+                items:
+                  type: string
+                example: [noble-security]
         collected_at:
           type: string
           format: date-time
@@ -716,7 +742,7 @@ components:
           description: Date de la dernière section `packages` reçue ; `null` si aucune.
     ServerSummary:
       type: object
-      required: [id, name, slug, slug_locked, status, updates_state, updates_pending, security_updates_pending, reboot_required, apt_cache_updated_at, stale]
+      required: [id, name, slug, slug_locked, status, updates_state, updates_pending, security_updates_pending, phased_updates, reboot_required, apt_cache_updated_at, stale]
       properties:
         id:
           type: integer
@@ -803,6 +829,10 @@ components:
           type: integer
           nullable: true
           description: Dont mises à jour de sécurité. `null` quand `updates_state` vaut `unknown`.
+        phased_updates:
+          type: integer
+          nullable: true
+          description: "Mises à jour en diffusion progressive d'Ubuntu, retenues par APT pour ce serveur : pas comptées dans `updates_pending`. `null` quand `updates_state` vaut `unknown` ou pour un agent < 0.9."
         reboot_required:
           type: boolean
           nullable: true

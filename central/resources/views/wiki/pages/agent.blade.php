@@ -4,7 +4,7 @@
     $sections = [
         ['packages', 'paquets installés (dpkg) et leur paquet source'],
         ['apt_sources', 'dépôts APT actifs, origine des paquets clés, état d’Ubuntu Pro'],
-        ['apt_updates', 'mises à jour APT en attente (dont sécurité) et paquets bloqués, par simulation'],
+        ['apt_updates', 'mises à jour APT en attente (dont sécurité), mises à jour en diffusion progressive d’Ubuntu et paquets bloqués, par simulation'],
         ['kernel', 'noyaux en service et installés, redémarrage requis, livepatch'],
         ['mounts', 'systèmes de fichiers locaux montés (ext4, xfs, btrfs, vfat) et ceux en lecture seule, via findmnt'],
         ['restart_needed', 'services qui tournent encore sur d’anciennes bibliothèques (needrestart)'],
@@ -91,7 +91,7 @@ sudo discover-agent enroll --url https://central.example.com --token &lt;jeton&g
     </div>
     <ul>
         <li><strong>Hebdomadaires</strong> : <code>integrity</code> et <code>code_patterns</code> sont lentes (jusqu’à 5 min). Elles tournent une fois par semaine (<code>weekly_interval_days</code>) ; un échec est retenté après 24 h. Elles ne partent pas avec l’enrôlement : le premier passage du timer les exécute.</li>
-        <li><strong>Mises à jour APT</strong> : <code>apt_updates</code> (agent 0.6) est horaire. Le redémarrage requis vient de la section <code>kernel</code>.</li>
+        <li><strong>Mises à jour APT</strong> : <code>apt_updates</code> (agent 0.6) est horaire. Le redémarrage requis vient de la section <code>kernel</code>. Depuis l’agent 0.9, les mises à jour qu’Ubuntu diffuse progressivement et qu’APT retient encore pour ce serveur sont listées à part : elles ne sont pas en attente, APT les installera plus tard de lui-même.</li>
         <li><strong>Outils facultatifs</strong> : sans <code>debsums</code> ou <code>needrestart</code>, la section correspondante vaut <code>not_installed</code> ; sans <code>nftables</code>, la sous-source est signalée. L’agent n’installe rien lui-même.</li>
         <li><strong>Plafonds</strong> : une section de plus de 4 Mio, ou un ensemble de plus de 16 Mio, est remplacé par l’erreur <code>too_large</code>.</li>
     </ul>

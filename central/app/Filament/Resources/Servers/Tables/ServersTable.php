@@ -153,7 +153,10 @@ class ServersTable
             ]);
     }
 
-    /** « inconnu », « à jour », « N » or « N dont M sécu »; a stale figure carries the cache date. */
+    /**
+     * « inconnu », « à jour », « N » or « N dont M sécu »; a stale figure carries the cache date; upgrades held
+     * back by Ubuntu's phased rollout follow as « + P progressive(s) » (not pending, so the colour ignores them).
+     */
     public static function updatesLabel(Server $server): string
     {
         $state = $server->updatesState();
@@ -174,6 +177,10 @@ class ServersTable
             $text .= $server->apt_cache_updated_at
                 ? ' (au '.$server->apt_cache_updated_at->copy()->timezone(DisplaySettings::timezone())->format('d/m').')'
                 : ' (date inconnue)';
+        }
+        $phased = (int) $server->phased_updates_count;
+        if ($phased > 0) {
+            $text .= " + {$phased} ".($phased === 1 ? 'progressive' : 'progressives');
         }
 
         return $text;
@@ -202,6 +209,11 @@ class ServersTable
         };
         if (filled($server->updates_error)) {
             $parts[] = 'Erreur : '.$server->updates_error;
+        }
+        if (($phased = (int) $server->phased_updates_count) > 0 && $server->updatesState() !== 'unknown') {
+            $parts[] = $phased === 1
+                ? '1 mise à jour en diffusion progressive Ubuntu : APT l’installera plus tard'
+                : "{$phased} mises à jour en diffusion progressive Ubuntu : APT les installera plus tard";
         }
         if ($server->updatesState() === 'stale') {
             $parts[] = 'Chiffres peut-être périmés';

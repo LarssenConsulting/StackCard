@@ -185,7 +185,7 @@ class IngestSnapshot
             $upgrades = is_array($data) ? ($data['upgrades'] ?? null) : null;
 
             if ($error === null && is_array($upgrades)) {
-                $rows = $this->cleanUpgrades($upgrades);
+                $rows = self::cleanUpgrades($upgrades);
                 $server->updates()->delete();
                 $now = now();
                 foreach (array_chunk($rows, 500) as $chunk) {
@@ -205,6 +205,9 @@ class IngestSnapshot
                 $server->forceFill([
                     'updates_count' => count($rows),
                     'security_updates_count' => count(array_filter($rows, fn (array $row) => $row['security'])),
+                    // Held back by Ubuntu's phased rollout: not pending, counted apart; null = not reported (agent < 0.9).
+                    'phased_updates_count' => is_array($data['phased'] ?? null) && array_is_list($data['phased'])
+                        ? count(self::cleanUpgrades($data['phased'])) : null,
                     'apt_cache_updated_at' => $cacheAt,
                     'updates_received_at' => now(),
                     // Lines the agent could not read: the list may be incomplete, never show « à jour ».
@@ -248,7 +251,7 @@ class IngestSnapshot
         return $origin;
     }
 
-    private function cleanUpgrades(array $upgrades): array
+    public static function cleanUpgrades(array $upgrades): array
     {
         $text = fn (mixed $value, int $max): ?string => is_string($value) && trim($value) !== '' ? mb_substr(trim($value), 0, $max) : null;
 

@@ -2,7 +2,12 @@
 
 Read-only by design: the only commands ever run are `apt-get update -q` (when the
 package lists are older than the configured delay), `apt-get -s ... dist-upgrade`
-and `apt-mark showhold`. Nothing is installed, and a held APT lock is never awaited.
+(a second time, including phased updates, only when APT deferred some) and
+`apt-mark showhold`. Nothing is installed, and a held APT lock is never awaited.
+
+`upgrades` is what APT would install now. `phased` lists the upgrades Ubuntu's phased
+rollout keeps from this machine for now: APT installs them later by itself, so they are
+not pending, but they are shown apart instead of vanishing.
 """
 
 import os
@@ -22,6 +27,11 @@ LISTS_DIR = "/var/lib/apt/lists"
 MARKER_NAME = "apt-refresh-attempt"
 # `-o DPkg::Lock::Timeout=0`: a site-wide apt.conf lock timeout must never make us wait.
 UPDATE_CMD = [APT_GET, "update", "-q", "-o", "DPkg::Lock::Timeout=0"]
+SIMULATION_CMD = [APT_GET, "-s", "-o", "Debug::NoLocking=1", "dist-upgrade"]
+# Same simulation, phased updates included: their versions and origins (the first one names them only).
+PHASED_SIMULATION_CMD = [APT_GET, "-s", "-o", "Debug::NoLocking=1",
+                         "-o", "APT::Get::Always-Include-Phased-Updates=true", "dist-upgrade"]
+_DEFERRED_HEADING = "The following upgrades have been deferred due to phasing:"
 # Fixed environment for every APT command: nothing of the agent's own (APT_CONFIG...) is passed on.
 CLEAN_ENV = {"LC_ALL": "C", "LANGUAGE": "C", "PATH": "/usr/sbin:/usr/bin:/sbin:/bin"}
 
@@ -91,6 +101,19 @@ def parse_simulation(text):
     return upgrades
 
 
+def parse_deferred(text):
+    """Package names APT listed as deferred due to phasing (indented lines under the heading)."""
+    names, inside = set(), False
+    for line in text.splitlines():
+        if line.strip() == _DEFERRED_HEADING:
+            inside = True
+        elif inside and line[:1].isspace() and line.strip():
+            names.update(line.split())
+        else:
+            inside = False
+    return sorted(names)
+
+
 def parse_held(text):
     return sorted({line.strip() for line in text.splitlines() if line.strip()})
 
@@ -156,17 +179,27 @@ def collect(runner=util.run_c, run_full=util.run_full, now=util.now_utc, refresh
         _refresh(errors, run_full)  # one attempt, never retried
         updated = cache_updated_at(stat, listdir)
     unparsed = []
+    deferred = []
 
     def simulate():
-        text = run_tool(
-            runner, [APT_GET, "-s", "-o", "Debug::NoLocking=1", "dist-upgrade"],
-            timeout=SIMULATION_TIMEOUT, env=dict(CLEAN_ENV))
+        text = run_tool(runner, list(SIMULATION_CMD), timeout=SIMULATION_TIMEOUT, env=dict(CLEAN_ENV))
         unparsed.append(_count_unparsed(text))
+        deferred.extend(parse_deferred(text))
         return parse_simulation(text)
 
     upgrades = read_source(errors, "upgrades", simulate)
     if unparsed and unparsed[0]:
         errors["upgrades_unparsed"] = f"{unparsed[0]} lignes non lues"
+
+    def simulate_phased():
+        names = {name.split(":", 1)[0] for name in deferred}
+        text = run_tool(runner, list(PHASED_SIMULATION_CMD), timeout=SIMULATION_TIMEOUT, env=dict(CLEAN_ENV))
+        return [row for row in parse_simulation(text) if row["package"] in names]
+
+    # Not read when the first simulation failed (its error says why); none deferred → [].
+    phased = None
+    if upgrades is not None:
+        phased = read_source(errors, "phased", simulate_phased) if deferred else []
     held = read_source(
         errors, "held",
         lambda: parse_held(run_tool(runner, [APT_MARK, "showhold"], timeout=SHOWHOLD_TIMEOUT, env=dict(CLEAN_ENV))))
@@ -175,6 +208,7 @@ def collect(runner=util.run_c, run_full=util.run_full, now=util.now_utc, refresh
     data = {
         "cache_updated_at": util.iso_utc(updated) if updated is not None else None,
         "upgrades": upgrades,
+        "phased": phased,
         "held": held,
     }
     return Collected(data, errors)

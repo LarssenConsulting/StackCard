@@ -23,11 +23,12 @@ WEEKLY = ("integrity", "code_patterns")
 
 TIMEOUT = 30
 TIMEOUT_WEEKLY = 300
-# `apt_updates` runs three commands in turn; its budget covers all of them plus a margin.
+# `apt_updates` runs up to four commands in turn (refresh, simulation, the phased simulation when
+# APT deferred upgrades, showhold); its budget covers all of them plus a margin.
 REFRESH_TIMEOUT = 120
 SIMULATION_TIMEOUT = 60
 SHOWHOLD_TIMEOUT = 15
-TIMEOUT_APT = REFRESH_TIMEOUT + SIMULATION_TIMEOUT + SHOWHOLD_TIMEOUT + 15
+TIMEOUT_APT = REFRESH_TIMEOUT + 2 * SIMULATION_TIMEOUT + SHOWHOLD_TIMEOUT + 15
 SECTION_MAX = 4 * 1024 * 1024
 TOTAL_MAX = 16 * 1024 * 1024
 RETRY_AFTER_FAILURE_DAYS = 1

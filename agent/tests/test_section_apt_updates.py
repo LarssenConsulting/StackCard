@@ -16,22 +16,26 @@ def fixture(name):
 
 SIMULATION = fixture("dist-upgrade-24.04.txt")
 HELD = fixture("showhold.txt")
+PHASED_SIMULATION = fixture("dist-upgrade-phased-26.04.txt")
+PHASED_INCLUDED = fixture("dist-upgrade-phased-included-26.04.txt")
 NOW = "2026-11-14T12:00:00Z"
 NOW_TS = datetime(2026, 11, 14, 12, 0, tzinfo=timezone.utc).timestamp()
 UPDATE = ["/usr/bin/apt-get", "update", "-q", "-o", "DPkg::Lock::Timeout=0"]
 SIM = ["/usr/bin/apt-get", "-s", "-o", "Debug::NoLocking=1", "dist-upgrade"]
+PHASED_SIM = ["/usr/bin/apt-get", "-s", "-o", "Debug::NoLocking=1",
+              "-o", "APT::Get::Always-Include-Phased-Updates=true", "dist-upgrade"]
 HOLD = ["/usr/bin/apt-mark", "showhold"]
-ALLOWED = (UPDATE, SIM, HOLD)
+ALLOWED = (UPDATE, SIM, PHASED_SIM, HOLD)
 CLEAN = {"LC_ALL": "C", "LANGUAGE": "C", "PATH": "/usr/sbin:/usr/bin:/sbin:/bin"}
 MARKER = "/state/apt-refresh-attempt"
 STAMP = "/var/lib/apt/periodic/update-success-stamp"
 
 
 class Host:
-    """Fake system: records every command; asserts none is outside the allowed three."""
+    """Fake system: records every command; asserts none is outside the allowed four."""
 
     def __init__(self, age_hours=2, update=(0, "", ""), sim=SIMULATION, held=HELD, update_exc=None,
-                 marker_age=None, lists_age=None):
+                 marker_age=None, lists_age=None, phased_sim=PHASED_INCLUDED):
         self.age_hours = age_hours
         self.marker_age = marker_age
         self.lists_age = lists_age
@@ -40,6 +44,7 @@ class Host:
         self.update = update
         self.update_exc = update_exc
         self.sim = sim
+        self.phased_sim = phased_sim
         self.held = held
         self.commands = []
 
@@ -48,6 +53,10 @@ class Host:
         self.envs.append(kw.get("env"))
         if cmd == SIM:
             return self.sim
+        if cmd == PHASED_SIM:
+            if isinstance(self.phased_sim, Exception):
+                raise self.phased_sim
+            return self.phased_sim
         if cmd == HOLD:
             return self.held
         raise AssertionError(f"unexpected command {cmd}")
@@ -142,6 +151,55 @@ class ParseSimulationTest(unittest.TestCase):
         self.assertEqual([(r["package"], r["arch"]) for r in rows], [("a", "amd64"), ("a", "i386"), ("z", "amd64")])
 
 
+class ParseDeferredTest(unittest.TestCase):
+    def test_names_across_continuation_lines(self):
+        self.assertEqual(apt_updates.parse_deferred(PHASED_SIMULATION),
+                         ["libdrm-common", "libdrm2", "qemu-guest-agent", "ubuntu-virt"])
+
+    def test_block_ends_at_the_next_heading(self):
+        # "kept back" follows: php-fpm is not a phased upgrade.
+        self.assertNotIn("php-fpm", apt_updates.parse_deferred(PHASED_SIMULATION))
+
+    def test_none(self):
+        self.assertEqual(apt_updates.parse_deferred(SIMULATION), [])
+        self.assertEqual(apt_updates.parse_deferred(""), [])
+
+
+class PhasedTest(unittest.TestCase):
+    def test_deferred_upgrades_are_listed_apart_with_versions(self):
+        host = Host(sim=PHASED_SIMULATION)
+        result = host.collect()
+        self.assertEqual(result.source_errors, {})
+        self.assertEqual([r["package"] for r in result.data["upgrades"]], ["perl", "perl-base"])
+        phased = by_name(result.data["phased"])
+        self.assertEqual(sorted(phased), ["libdrm-common", "libdrm2", "qemu-guest-agent", "ubuntu-virt"])
+        self.assertEqual(phased["libdrm2"], {
+            "package": "libdrm2", "arch": "amd64", "installed": "2.4.131-1",
+            "candidate": "2.4.134-3~ubuntu0.26.04.1", "origins": ["resolute-updates"], "security": False,
+        })
+
+    def test_upgrades_already_applicable_are_not_repeated(self):
+        result = Host(sim=PHASED_SIMULATION).collect()
+        self.assertNotIn("perl", by_name(result.data["phased"]))
+
+    def test_second_simulation_only_when_something_is_deferred(self):
+        host = Host(sim=PHASED_SIMULATION)
+        host.collect()
+        self.assertEqual(host.commands.count(PHASED_SIM), 1)
+        self.assertEqual(host.envs, [CLEAN, CLEAN, CLEAN])
+
+    def test_failed_second_simulation_keeps_the_upgrades(self):
+        host = Host(sim=PHASED_SIMULATION, phased_sim=util.CommandError("apt-get exited 100: E: broken"))
+        result = host.collect()
+        self.assertIsNone(result.data["phased"])
+        self.assertIn("broken", result.source_errors["phased"])
+        self.assertEqual(len(result.data["upgrades"]), 2)
+
+    def test_sorted(self):
+        rows = Host(sim=PHASED_SIMULATION).collect().data["phased"]
+        self.assertEqual([r["package"] for r in rows], sorted(r["package"] for r in rows))
+
+
 class ParseHeldTest(unittest.TestCase):
     def test_sorted_and_blank_lines_ignored(self):
         self.assertEqual(apt_updates.parse_held(HELD), ["libssl3t64", "linux-image-generic", "nginx"])
@@ -186,7 +244,9 @@ class CollectTest(unittest.TestCase):
         result = host.collect()
         self.assertNotIn(UPDATE, host.commands)
         self.assertEqual(result.source_errors, {})
-        self.assertEqual(set(result.data), {"cache_updated_at", "upgrades", "held"})
+        self.assertEqual(set(result.data), {"cache_updated_at", "upgrades", "phased", "held"})
+        self.assertEqual(result.data["phased"], [])
+        self.assertNotIn(PHASED_SIM, host.commands)  # nothing deferred: no second simulation
         self.assertEqual(result.data["cache_updated_at"], "2026-11-14T10:00:00Z")
         self.assertEqual(result.data["held"], ["libssl3t64", "linux-image-generic", "nginx"])
         self.assertEqual(len(result.data["upgrades"]), 6)
@@ -308,6 +368,7 @@ class CollectTest(unittest.TestCase):
             stat=host.stat, listdir=lambda p: [], marker_path=MARKER, write_marker=lambda *a: None,
         )
         self.assertIsNone(result.data["upgrades"])
+        self.assertIsNone(result.data["phased"])  # not read either
         self.assertIn("broken", result.source_errors["upgrades"])
         self.assertEqual(result.data["held"], ["libssl3t64", "linux-image-generic", "nginx"])
 
@@ -325,6 +386,7 @@ class CollectTest(unittest.TestCase):
     def test_only_allowed_commands_are_ever_run(self):
         hosts = [Host(age_hours=h) for h in (1, 7, None)]
         hosts.append(Host(age_hours=7, update=(100, "", "E: Could not get lock")))
+        hosts.append(Host(sim=PHASED_SIMULATION))
         for host in hosts:
             host.collect()
             for cmd in host.commands:
@@ -332,8 +394,9 @@ class CollectTest(unittest.TestCase):
                 self.assertTrue(cmd[0] in ("/usr/bin/apt-get", "/usr/bin/apt-mark"))
                 for verb in ("install", "remove", "purge", "upgrade", "dpkg"):
                     self.assertNotIn(verb, cmd)
-            if SIM in host.commands:
-                self.assertIn("-s", SIM)
+            for sim in (SIM, PHASED_SIM):
+                if sim in host.commands:
+                    self.assertIn("-s", sim)
 
 
 class RegistrationTest(unittest.TestCase):
@@ -341,11 +404,12 @@ class RegistrationTest(unittest.TestCase):
         self.assertEqual(apt_updates.REFRESH_TIMEOUT, 120)
         self.assertEqual(apt_updates.SIMULATION_TIMEOUT, 60)
         self.assertEqual(apt_updates.SHOWHOLD_TIMEOUT, 15)
-        self.assertEqual(sections.TIMEOUT_APT, 210)
-        self.assertEqual(sections.timeout_for("apt_updates"), 210)
+        self.assertEqual(sections.TIMEOUT_APT, 270)
+        self.assertEqual(sections.timeout_for("apt_updates"), 270)
+        # Refresh, two simulations (the second only when upgrades are deferred by phasing), showhold.
         self.assertGreaterEqual(
             sections.TIMEOUT_APT,
-            apt_updates.REFRESH_TIMEOUT + apt_updates.SIMULATION_TIMEOUT + apt_updates.SHOWHOLD_TIMEOUT + 15,
+            apt_updates.REFRESH_TIMEOUT + 2 * apt_updates.SIMULATION_TIMEOUT + apt_updates.SHOWHOLD_TIMEOUT + 15,
         )
 
     def test_hourly_and_positioned_after_apt_sources(self):
