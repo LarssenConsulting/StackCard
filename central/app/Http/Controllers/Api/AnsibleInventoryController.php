@@ -18,6 +18,7 @@ class AnsibleInventoryController extends Controller
             ->where('status', Server::STATUS_ACTIVE)
             ->where('ansible_excluded', false)
             ->orderBy('slug')
+            ->with('phpVersions')
             ->get()
             ->filter(fn (Server $server) => $server->ansibleState() === 'included');
 
@@ -51,6 +52,9 @@ class AnsibleInventoryController extends Controller
                 'stackcard_ssh_version' => $server->ssh_version,
                 'stackcard_ssh_pq_kex' => $server->ssh_pq_kex,
                 'stackcard_ssh_rsa' => $server->ssh_rsa,
+                // Branches matched `\d+.\d+` at ingest: nothing Jinja could read.
+                'stackcard_php_versions' => $server->phpVersions->sortBy('id')->pluck('branch')->values()->all(),
+                'stackcard_php_eol' => $server->phpVersions->contains(fn ($row) => $row->supportStatus() === 'eol'),
             ];
 
             if (preg_match('/Ubuntu (\d{2})\.(\d{2})/', (string) $server->os, $m)) {
@@ -84,6 +88,12 @@ class AnsibleInventoryController extends Controller
             }
             if ($server->ssh_rsa === true) {
                 $groups['ssh_rsa'][] = $slug;
+            }
+            foreach ($server->phpVersions as $php) {
+                $groups['php_'.str_replace('.', '_', $php->branch)][] = $slug;
+            }
+            if ($hostvars[$slug]['stackcard_php_eol']) {
+                $groups['php_eol'][] = $slug;
             }
         }
 

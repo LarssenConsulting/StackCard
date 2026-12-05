@@ -12,6 +12,7 @@ use App\Filament\Resources\Servers\RelationManagers\DbUsersRelationManager;
 use App\Filament\Resources\Servers\RelationManagers\DockerContainersRelationManager;
 use App\Filament\Resources\Servers\RelationManagers\FirewallRulesRelationManager;
 use App\Filament\Resources\Servers\RelationManagers\NodeAppsRelationManager;
+use App\Filament\Resources\Servers\RelationManagers\PhpRelationManager;
 use App\Filament\Resources\Servers\RelationManagers\SectionsRelationManager;
 use App\Filament\Resources\Servers\RelationManagers\SitesRelationManager;
 use App\Filament\Resources\Servers\RelationManagers\SnapshotsRelationManager;
@@ -61,6 +62,7 @@ class ServerResource extends Resource
         return [
             SitesRelationManager::class,
             UpdatesRelationManager::class,
+            PhpRelationManager::class,
             NodeAppsRelationManager::class,
             DockerContainersRelationManager::class,
             FirewallRulesRelationManager::class,

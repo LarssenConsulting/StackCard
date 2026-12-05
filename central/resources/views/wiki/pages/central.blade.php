@@ -34,12 +34,14 @@
         </dd>
         <dt>Mises à jour</dt>
         <dd>Le nombre de mises à jour APT en attente, avec « redémarrage requis » si besoin (voir <a href="#mises-a-jour">Fraîcheur des mises à jour</a>). Le survol donne l’âge du cache APT.</dd>
+        <dt>PHP</dt>
+        <dd>Un badge par branche de PHP installée : <span class="badge ok">vert</span> corrigée, <span class="badge warn">orange</span> fin de support dans moins de 6 mois, <span class="badge danger">rouge</span> plus corrigée, gris si la date est inconnue. Le survol donne les dates.</dd>
         <dt>Agent</dt>
         <dd>La version de l’agent. En orange quand une version plus récente est publiée : un clic montre comment mettre à jour.</dd>
         <dt>État</dt>
         <dd><span class="badge">En attente d’enrôlement</span> <span class="badge ok">Actif</span> <span class="badge warn">Silencieux</span> (aucun envoi depuis 3 h) <span class="badge danger">Révoqué</span></dd>
     </dl>
-    <p>Filtres : état, « Mises à jour de sécurité », « Redémarrage requis ». En haut de la liste, un admin trouve « Figer les slugs » tant qu’il reste des slugs à figer.</p>
+    <p>Filtres : état, « Mises à jour de sécurité », « PHP obsolète », « PHP : fin de support &lt; 6 mois », « Redémarrage requis ». En haut de la liste, un admin trouve « Figer les slugs » tant qu’il reste des slugs à figer.</p>
 
     <h2 id="cycle-de-vie">Cycle de vie d’un serveur</h2>
     @include('wiki.diagrams.server-lifecycle')
@@ -54,10 +56,11 @@
     <div class="cards">
         <div class="card b-central"><h3>Sites</h3><p>Vhosts Apache, type (PHP-FPM, Node, Docker, proxy, statique), utilisateur système, bases liées, technologies.</p></div>
         <div class="card b-central"><h3>Mises à jour</h3><p>Une ligne par paquet : installé, disponible, sécurité, origine ; en tête l’âge du cache, le redémarrage requis, les paquets bloqués.</p></div>
+        <div class="card b-central"><h3>PHP</h3><p>Une ligne par branche installée : version exacte et version du paquet, types (cli, fpm, apache2, cgi, phpdbg, embed) actifs ou non, provenance (Ubuntu, PPA, autre dépôt) et fin de support. Un paquet des dépôts Ubuntu reste corrigé jusqu’à la fin de sa version d’Ubuntu (ou de l’ESM avec Ubuntu Pro) ; un paquet d’un PPA suit les dates de php.net.</p></div>
         <div class="card b-central"><h3>Applications Node · Conteneurs Docker</h3><p>Processus Node en écoute et conteneurs, rattachés aux sites qui les servent.</p></div>
         <div class="card b-central"><h3>Pare-feu</h3><p>Une table par moteur : UFW, nftables, iptables, Fail2Ban. En tête de fiche et dans la liste des serveurs, « Pare-feu » nomme les moteurs qui filtrent vraiment le trafic entrant (politique ou règle drop/reject sur l’entrée) : « Aucun » en rouge, « Fail2Ban seul » en orange.</p></div>
         <div class="card b-central"><h3>Boot</h3><p>Heure de démarrage, noyau en cours, redémarrage requis, puis les systèmes de fichiers montés (ext4, xfs, btrfs, vfat) ; ceux en lecture seule sont signalés en rouge.</p></div>
-        <div class="card b-central"><h3>SSH</h3><p>Version d’OpenSSH et d’OpenSSL, échange de clés hybride post-quantique proposé ou non (mlkem768x25519, sntrup761x25519), usage de RSA (clés hôte avec leur taille, clés utilisateur acceptées, clés RSA des authorized_keys), connexion root et par mot de passe, listes d’algorithmes. Dans la liste des serveurs, la colonne « OpenSSH » est rouge sans KEX post-quantique, avec les filtres « SSH sans KEX post-quantique » et « SSH : RSA accepté ».</p></div>
+        <div class="card b-central"><h3>SSH</h3><p>Version d’OpenSSH et d’OpenSSL, échange de clés hybride post-quantique proposé ou non (mlkem768x25519, sntrup761x25519), usage de RSA (clés hôte avec leur taille, clés utilisateur acceptées, clés RSA des authorized_keys), connexion root et par mot de passe, listes d’algorithmes. Dans la liste des serveurs, la colonne « OpenSSH » est verte avec un KEX post-quantique et rouge sans (« pas post-quantique »), avec le filtre « SSH sans KEX post-quantique ». RSA, accepté par défaut par OpenSSH, n’est détaillé que dans cet onglet.</p></div>
         <div class="card b-central"><h3>Bases de données · Comptes MySQL</h3><p>Bases, tailles, comptes et droits (jamais les empreintes de mot de passe).</p></div>
         <div class="card b-central"><h3>État détaillé · Historique des envois</h3><p>Les sections, avec leur historique de changements, et les derniers inventaires reçus.</p></div>
     </div>

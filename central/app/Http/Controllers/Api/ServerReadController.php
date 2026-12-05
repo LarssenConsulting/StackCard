@@ -58,6 +58,8 @@ class ServerReadController extends Controller
                 'rules' => $server->firewallRules()->orderBy('position')->get()
                     ->map->only(['position', 'destination', 'action', 'source', 'ipv6', 'comment'])->all(),
             ],
+            // Installed PHP branches; GET /servers/{server}/php adds when the packages were read.
+            'php_versions' => $server->phpVersions()->orderBy('id')->get()->map->toApi()->all(),
             'databases' => $server->databases()->orderBy('name')->get()->map->only(['name', 'size_bytes'])->all(),
             'db_users' => $server->dbUsers()->with('grants.database')->orderBy('id')->get()->map(fn ($user) => [
                 'user' => $user->user,

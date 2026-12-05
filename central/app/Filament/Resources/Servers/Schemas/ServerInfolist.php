@@ -6,6 +6,7 @@ use App\Models\Server;
 use App\Support\AgentRelease;
 use App\Support\DisplaySettings;
 use App\Support\FirewallStatus;
+use App\Support\PhpVersions;
 use App\Support\SshStatus;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
@@ -62,6 +63,14 @@ class ServerInfolist
                             ->color(fn (Server $record) => SshStatus::pqBadge($record->ssh_pq_kex)['color'])
                             ->placeholder('—')
                             ->helperText(fn (Server $record) => self::sshHelp($record)),
+                        TextEntry::make('php')
+                            ->label('PHP')
+                            ->badge()
+                            ->state(fn (Server $record) => $record->phpVersions()->orderBy('id')->pluck('branch')->all())
+                            ->color(fn (string $state, Server $record) => PhpVersions::STATUSES[
+                                $record->phpVersions()->where('branch', $state)->first()?->supportStatus() ?? 'unknown']['color'])
+                            ->placeholder('—')
+                            ->helperText(fn (Server $record) => self::phpHelp($record)),
                         TextEntry::make('firewall_engines')
                             ->label('Pare-feu')
                             ->badge()
@@ -97,7 +106,24 @@ class ServerInfolist
             ]);
     }
 
-    /** Post-quantum key exchange and RSA, detailed in the « SSH » tab. */
+    /** Worst support state of the installed branches, detailed in the « PHP » tab. */
+    private static function phpHelp(Server $record): ?string
+    {
+        $statuses = $record->phpVersions()->get()->map->supportStatus();
+        if ($statuses->isEmpty()) {
+            return null;
+        }
+        $summary = match (true) {
+            $statuses->contains('eol') => 'Une branche n’est plus corrigée',
+            $statuses->contains('ending') => 'Fin de support dans moins de '.PhpVersions::warningMonths().' mois',
+            $statuses->contains('unknown') => 'Fin de support inconnue pour une branche',
+            default => 'Toutes les branches sont corrigées',
+        };
+
+        return $summary.' · Détail dans l’onglet « PHP »';
+    }
+
+    /** Post-quantum key exchange, detailed (with RSA use) in the « SSH » tab. */
     private static function sshHelp(Server $record): string
     {
         if ($record->ssh_pq_kex === null) {
@@ -106,7 +132,6 @@ class ServerInfolist
 
         return implode(' · ', [
             SshStatus::pqBadge($record->ssh_pq_kex)['label'],
-            $record->ssh_rsa ? 'RSA accepté' : 'RSA non accepté',
             'Détail dans l’onglet « SSH »',
         ]);
     }

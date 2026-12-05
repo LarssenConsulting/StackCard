@@ -191,6 +191,12 @@ class Server extends Model
         return $this->hasMany(ServerUpdate::class);
     }
 
+    /** Installed PHP branches (App\Support\PhpVersions); inserted by version, so order by id. */
+    public function phpVersions(): HasMany
+    {
+        return $this->hasMany(ServerPhpVersion::class);
+    }
+
     /**
      * How far the pending-updates figures can be trusted: `unknown` (no valid report yet), `stale`
      * (the last report failed, or the APT cache is missing or older than UPDATES_STALE_AFTER_HOURS),

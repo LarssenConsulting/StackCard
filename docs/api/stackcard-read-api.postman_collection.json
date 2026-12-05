@@ -1021,6 +1021,107 @@
       ]
     },
     {
+      "name": "PHP",
+      "item": [
+        {
+          "name": "Versions de PHP d'un serveur",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json().data;",
+                  "pm.test('Date de lecture des paquets', () => pm.expect(d).to.have.property('packages_collected_at'));",
+                  "pm.test('Branches complètes', () => d.versions.forEach(v => pm.expect(v).to.have.keys('branch', 'php_version', 'package_version', 'sapis', 'origin', 'origin_detail', 'support_basis', 'supported_until', 'support_status')));",
+                  "pm.test('Pas de notes ni de machine_id', () => { pm.expect(pm.response.text()).to.not.include('machine_id'); pm.expect(pm.response.text()).to.not.include('\"notes\"'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/servers/{{serverId}}/php",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "servers",
+                "{{serverId}}",
+                "php"
+              ]
+            },
+            "description": "Branches de PHP installées : version exacte, version du paquet, SAPI (cli, fpm, apache2, cgi, phpdbg, embed), provenance et fin de support."
+          },
+          "response": []
+        },
+        {
+          "name": "Versions de PHP obsolètes de la flotte",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const rows = pm.response.json().data;",
+                  "pm.test('Liste', () => pm.expect(rows).to.be.an('array'));",
+                  "pm.test('Toutes obsolètes', () => rows.forEach(r => pm.expect(r.support_status).to.eql('eol')));",
+                  "pm.test('Entrées complètes', () => rows.forEach(r => pm.expect(r).to.have.keys('server_id', 'slug', 'name', 'branch', 'php_version', 'package_version', 'sapis', 'origin', 'origin_detail', 'support_basis', 'supported_until', 'support_status')));",
+                  "pm.test('Pas de notes ni de machine_id', () => { pm.expect(pm.response.text()).to.not.include('machine_id'); pm.expect(pm.response.text()).to.not.include('\"notes\"'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/php?status=eol",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "php"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "eol",
+                  "description": "eol, ending, supported ou unknown"
+                },
+                {
+                  "key": "branch",
+                  "value": "",
+                  "description": "Une branche, par exemple 8.1",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Branches installées sur les serveurs non révoqués, filtrées par état du support ou par branche."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
       "name": "Ansible",
       "item": [
         {

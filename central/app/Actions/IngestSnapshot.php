@@ -6,8 +6,10 @@ use App\Models\DockerContainer;
 use App\Models\NodeApp;
 use App\Models\Server;
 use App\Models\ServerSection;
+use App\Models\ServerPhpVersion;
 use App\Models\ServerUpdate;
 use App\Support\FirewallStatus;
+use App\Support\PhpVersions;
 use App\Support\SshStatus;
 use App\Models\Snapshot;
 use App\Models\SiteDomain;
@@ -90,6 +92,7 @@ class IngestSnapshot
         $this->storeFirewall($server, $sections);
         $this->storeSsh($server, $sections);
         $this->storeUpdates($server, $sections);
+        $this->storePhp($server, $sections);
 
         return $record;
     }
@@ -169,6 +172,35 @@ class IngestSnapshot
         } elseif ($error === null && is_array($ssh['data'] ?? null)) {
             $server->forceFill(SshStatus::summary($ssh['data']));
         }
+    }
+
+    /**
+     * Rebuild server_php_versions (PhpVersions) from the latest valid packages, apt_sources and php sections,
+     * whenever one of them was sent. No valid packages section ever received: nothing is known, no rows.
+     */
+    private function storePhp(Server $server, array $sections): void
+    {
+        $sent = array_filter(['packages', 'apt_sources', 'php'], fn (string $name) => isset($sections[$name])
+            && ($sections[$name]['error'] ?? null) !== 'skipped_not_due');
+        if ($sent === []) {
+            return;
+        }
+        $packages = $server->latestValidSection('packages')?->data;
+        if (! is_array($packages) || ! array_is_list($packages)) {
+            return;
+        }
+        $aptSources = $server->latestValidSection('apt_sources')?->data;
+        $php = $server->latestValidSection('php')?->data;
+        $rows = PhpVersions::derive($packages, is_array($aptSources) ? $aptSources : null, is_array($php) ? $php : null, $server->os);
+
+        $server->phpVersions()->delete();
+        $now = now();
+        ServerPhpVersion::insert(array_map(fn (array $row) => array_merge($row, [
+            'server_id' => $server->id,
+            'sapis' => json_encode($row['sapis']),
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]), $rows));
     }
 
     /**

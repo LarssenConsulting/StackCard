@@ -5,11 +5,13 @@ namespace App\Filament\Resources\Servers\Tables;
 use App\Filament\Resources\Servers\Actions\ApproveIpAction;
 use App\Filament\Resources\Servers\Actions\GenerateEnrollmentTokenAction;
 use App\Filament\Resources\Servers\Actions\UpgradeAgentAction;
+use App\Filament\Resources\Servers\RelationManagers\PhpRelationManager;
 use App\Filament\Resources\Servers\Schemas\ServerStatus;
 use App\Models\Server;
 use App\Support\AgentRelease;
 use App\Support\DisplaySettings;
 use App\Support\FirewallStatus;
+use App\Support\PhpVersions;
 use App\Support\SshStatus;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
@@ -24,6 +26,7 @@ class ServersTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(fn (Builder $query) => $query->with('phpVersions'))
             ->defaultSort('name')
             ->columns([
                 TextColumn::make('name')
@@ -89,12 +92,24 @@ class ServersTable
                     ->badge()
                     ->placeholder('—')
                     ->color(fn (Server $record) => SshStatus::pqBadge($record->ssh_pq_kex)['color'])
-                    ->description(fn (Server $record) => $record->ssh_rsa ? 'RSA accepté' : null)
+                    ->description(fn (Server $record) => match ($record->ssh_pq_kex) {
+                        true => 'post-quantique',
+                        false => 'pas post-quantique',
+                        null => null,
+                    })
                     ->tooltip(fn (Server $record) => match ($record->ssh_pq_kex) {
                         null => 'Pas encore déterminé : il faut un inventaire avec la section ssh (agent 0.8 ou plus récent)',
                         false => 'N’offre pas d’échange de clés hybride post-quantique (mlkem768x25519 ou sntrup761x25519)',
                         true => 'Offre un échange de clés hybride post-quantique',
                     }),
+                TextColumn::make('php')
+                    ->label('PHP')
+                    ->badge()
+                    ->state(fn (Server $record) => $record->phpVersions->sortBy('id')->pluck('branch')->all())
+                    ->color(fn (string $state, Server $record) => PhpVersions::STATUSES[
+                        $record->phpVersions->firstWhere('branch', $state)?->supportStatus() ?? 'unknown']['color'])
+                    ->tooltip(fn (Server $record) => self::phpTooltip($record))
+                    ->placeholder('—'),
                 TextColumn::make('os')->label('Système')->toggleable()->placeholder('—'),
                 TextColumn::make('sites_count')->label('Sites')->counts('sites')->sortable(),
                 TextColumn::make('databases_count')->label('Bases')->counts('databases')->sortable(),
@@ -136,10 +151,17 @@ class ServersTable
                     ->label('SSH sans KEX post-quantique')
                     ->toggle()
                     ->query(fn (Builder $query) => $query->where('ssh_pq_kex', false)),
-                Filter::make('ssh_rsa')
-                    ->label('SSH : RSA accepté')
+                Filter::make('php_eol')
+                    ->label('PHP obsolète')
                     ->toggle()
-                    ->query(fn (Builder $query) => $query->where('ssh_rsa', true)),
+                    ->query(fn (Builder $query) => $query->whereHas('phpVersions',
+                        fn (Builder $q) => $q->where('supported_until', '<', PhpVersions::eolBefore()))),
+                Filter::make('php_ending')
+                    ->label('PHP : fin de support < '.PhpVersions::warningMonths().' mois')
+                    ->toggle()
+                    ->query(fn (Builder $query) => $query->whereHas('phpVersions', fn (Builder $q) => $q
+                        ->where('supported_until', '>=', PhpVersions::eolBefore())
+                        ->where('supported_until', '<', PhpVersions::endingBefore()))),
                 Filter::make('reboot_required')
                     ->label('Redémarrage requis')
                     ->toggle()
@@ -151,6 +173,18 @@ class ServersTable
                 GenerateEnrollmentTokenAction::make()->label('Jeton d’enrôlement'),
                 ApproveIpAction::make(),
             ]);
+    }
+
+    /** « 8.1 : obsolète (php.net, 31/12/2025) · 8.3 : supportée … », one part per branch. */
+    public static function phpTooltip(Server $server): ?string
+    {
+        if ($server->phpVersions->isEmpty()) {
+            return 'Aucune version de PHP connue (pas de paquet PHP, ou agent antérieur à 0.5)';
+        }
+
+        return $server->phpVersions->sortBy('id')->map(fn ($row) => $row->branch.' : '
+            .PhpVersions::STATUSES[$row->supportStatus()]['label'].', '
+            .PhpRelationManager::supportText($row))->implode(' · ');
     }
 
     /**

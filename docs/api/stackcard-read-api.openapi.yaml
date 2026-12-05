@@ -57,6 +57,8 @@ tags:
     description: Noms de domaine servis par la flotte
   - name: Mises à jour
     description: Mises à jour APT en attente et versions de paquets installées
+  - name: PHP
+    description: Versions de PHP installées, SAPI, provenance des paquets et fin de support
   - name: Ansible
     description: Inventaire dynamique pour Ansible / Semaphore UI
 paths:
@@ -322,6 +324,84 @@ paths:
           $ref: '#/components/responses/Invalid'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+  /api/v1/servers/{server}/php:
+    get:
+      tags: [PHP]
+      operationId: getServerPhp
+      summary: Versions de PHP installées sur un serveur
+      description: |
+        Une entrée par branche installée (`8.3`), d'après la dernière section `packages` valide (paquets
+        `phpX.Y-common`, `phpX.Y-cli`, `phpX.Y-fpm`, `phpX.Y-cgi`, `phpX.Y-phpdbg`, `libapache2-mod-phpX.Y`,
+        `libphpX.Y-embed`), complétée par les sections `php` (SAPI actifs, version exacte) et `apt_sources`
+        (provenance, Ubuntu Pro). Pour rapprocher une CVE, comparez `package_version` à l'avis de sécurité de la
+        source (`origin`) : Ubuntu corrige sans changer `php_version`. `versions` vide avec `packages_collected_at`
+        à `null` : paquets jamais lus (agent antérieur à 0.5), pas « aucun PHP ».
+      parameters:
+        - $ref: '#/components/parameters/Server'
+      responses:
+        '200':
+          description: Les versions de PHP du serveur
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ServerPhp'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/v1/php:
+    get:
+      tags: [PHP]
+      operationId: listFleetPhp
+      summary: Versions de PHP de la flotte
+      description: |
+        Toutes les branches installées sur les serveurs non révoqués, triées par serveur puis par version, avec le
+        serveur concerné. Filtres facultatifs et cumulables. La réponse n'est pas paginée.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: "État du support aujourd'hui : `eol` (terminé), `ending` (fin dans moins de 6 mois), `supported`, `unknown` (date inconnue)."
+          schema:
+            type: string
+            enum: [eol, ending, supported, unknown]
+        - name: branch
+          in: query
+          required: false
+          description: Une branche, sous la forme `X.Y`.
+          schema:
+            type: string
+            pattern: '^\d+\.\d+$'
+            example: '8.1'
+      responses:
+        '200':
+          description: Les branches installées
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FleetPhpVersion'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /api/v1/domains:
     get:
       tags: [Domaines]
@@ -373,7 +453,8 @@ paths:
         même périmées ; un serveur dont `stackcard_updates_state` vaut `unknown` n'est dans aucun de ces trois groupes),
         `ssh_without_pq_kex` (sshd ne propose pas d'échange de clés hybride post-quantique) et `ssh_rsa` (clé hôte RSA
         ou clés utilisateur RSA acceptées), d'après la dernière section `ssh` valide (agent 0.8 ; un serveur inconnu
-        n'est dans aucun des deux).
+        n'est dans aucun des deux), `php_X_Y` (branche de PHP installée) et `php_eol` (une branche installée n'est plus
+        corrigée, voir `/api/v1/php`).
         Le groupe `all` liste tous les hôtes et les groupes dérivés. Le script `docs/ansible/stackcard_inventory.py` s'en sert.
       responses:
         '200':
@@ -412,6 +493,8 @@ paths:
                             stackcard_ssh_version: {type: string, nullable: true, example: 9.6p1, description: Version d'OpenSSH (sshd) ; null si inconnue.}
                             stackcard_ssh_pq_kex: {type: boolean, nullable: true, description: sshd propose un échange de clés hybride post-quantique (mlkem*, sntrup*) ; null si inconnu.}
                             stackcard_ssh_rsa: {type: boolean, nullable: true, description: Clé hôte RSA ou clés utilisateur RSA acceptées ; null si inconnu.}
+                            stackcard_php_versions: {type: array, items: {type: string}, example: ['8.1', '8.3'], description: Branches de PHP installées ; vide si aucune ou paquets jamais lus.}
+                            stackcard_php_eol: {type: boolean, description: Une branche installée n'est plus corrigée.}
                   all:
                     type: object
                     required: [hosts, children]
@@ -424,7 +507,7 @@ paths:
                         items: {type: string}
                 additionalProperties:
                   type: object
-                  description: Un groupe dérivé (`apache`, `docker`, `mysql`, `reboot_required`, `security_updates`, `ssh_rsa`, `ssh_without_pq_kex`, `stale`, `ubuntu_XX_YY`, `updates_pending`).
+                  description: Un groupe dérivé (`apache`, `docker`, `mysql`, `php_eol`, `php_X_Y`, `reboot_required`, `security_updates`, `ssh_rsa`, `ssh_without_pq_kex`, `stale`, `ubuntu_XX_YY`, `updates_pending`).
                   properties:
                     hosts:
                       type: array
@@ -740,6 +823,101 @@ components:
           format: date-time
           nullable: true
           description: Date de la dernière section `packages` reçue ; `null` si aucune.
+    PhpVersion:
+      type: object
+      required: [branch, php_version, package_version, sapis, origin, origin_detail, support_basis, supported_until, support_status]
+      properties:
+        branch:
+          type: string
+          example: '8.3'
+        php_version:
+          type: string
+          nullable: true
+          example: 8.3.6
+          description: Version amont exacte (`php -i` du CLI, sinon du FPM, sinon tirée de la version du paquet).
+        package_version:
+          type: string
+          nullable: true
+          example: 8.3.6-0ubuntu0.24.04.3
+          description: Version Debian du paquet `phpX.Y-common` (sinon d'un paquet de SAPI) ; c'est elle qu'il faut comparer aux avis de sécurité.
+        sapis:
+          type: array
+          description: "Types installés, dans l'ordre `cli`, `fpm`, `apache2`, `cgi`, `phpdbg`, `embed`."
+          items:
+            type: object
+            required: [sapi, package, version, active]
+            properties:
+              sapi:
+                type: string
+                enum: [cli, fpm, apache2, cgi, phpdbg, embed]
+              package:
+                type: string
+                nullable: true
+                description: "`null` quand le binaire répond sans paquet de ce nom."
+              version:
+                type: string
+                nullable: true
+              active:
+                type: boolean
+                nullable: true
+                description: "`fpm` : master en cours ; `apache2` : module chargé par Apache ; `cli` : binaire présent. `null` : non déterminé (toujours pour `cgi`, `phpdbg`, `embed`)."
+        origin:
+          type: string
+          enum: [ubuntu, ppa, other, unknown]
+          description: "`ubuntu` : dépôts Ubuntu (ou miroir, d'après la version) ; `ppa` : PPA ondrej/php ou sury.org ; `other` : autre dépôt."
+        origin_detail:
+          type: string
+          nullable: true
+          example: http://archive.ubuntu.com/ubuntu noble-updates
+          description: Dépôt et suite qui fournissent la version installée, selon `apt-cache policy`.
+        support_basis:
+          type: string
+          enum: [php, ubuntu, ubuntu_esm]
+          description: "Calendrier suivi : php.net, support standard de la version d'Ubuntu, ou ESM (Ubuntu Pro, `esm-infra` activé)."
+        supported_until:
+          type: string
+          format: date
+          nullable: true
+          example: '2029-04-30'
+          description: Dernier jour de correctifs de sécurité ; `null` si la branche ou la version d'Ubuntu est inconnue de StackCard.
+        support_status:
+          type: string
+          enum: [eol, ending, supported, unknown]
+          description: "À la date de la requête : `eol` (terminé), `ending` (moins de 6 mois), `supported`, `unknown`."
+    ServerPhp:
+      type: object
+      required: [server_id, slug, os, packages_collected_at, versions]
+      properties:
+        server_id:
+          type: integer
+        slug:
+          type: string
+          nullable: true
+        os:
+          type: string
+          nullable: true
+        packages_collected_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: Date de la dernière section `packages` valide ; `null` si aucune.
+        versions:
+          type: array
+          items:
+            $ref: '#/components/schemas/PhpVersion'
+    FleetPhpVersion:
+      allOf:
+        - type: object
+          required: [server_id, slug, name]
+          properties:
+            server_id:
+              type: integer
+            slug:
+              type: string
+              nullable: true
+            name:
+              type: string
+        - $ref: '#/components/schemas/PhpVersion'
     ServerSummary:
       type: object
       required: [id, name, slug, slug_locked, status, updates_state, updates_pending, security_updates_pending, phased_updates, reboot_required, apt_cache_updated_at, stale]
@@ -849,7 +1027,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/ServerSummary'
         - type: object
-          required: [ips, sites, node_apps, docker_containers, firewall, databases, db_users, sections, sections_never_received]
+          required: [ips, sites, node_apps, docker_containers, firewall, php_versions, databases, db_users, sections, sections_never_received]
           properties:
             ips:
               type: array
@@ -877,6 +1055,11 @@ components:
                 $ref: '#/components/schemas/DockerContainer'
             firewall:
               $ref: '#/components/schemas/Ufw'
+            php_versions:
+              type: array
+              description: Branches de PHP installées ; détail et date de lecture des paquets dans `/servers/{server}/php`.
+              items:
+                $ref: '#/components/schemas/PhpVersion'
             databases:
               type: array
               items:

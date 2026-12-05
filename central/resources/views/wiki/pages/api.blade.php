@@ -8,6 +8,8 @@
         ['/api/v1/servers/{server}/updates', 'Le détail des mises à jour APT d’un serveur : paquets, bloqués, redémarrage, âge du cache.'],
         ['/api/v1/updates', 'La vue flotte par paquet et version disponible. Filtres ?security=1 et ?package=<nom>.'],
         ['/api/v1/packages?name=<nom>', 'Où un paquet est installé, en quelle version, et si une version plus récente est proposée.'],
+        ['/api/v1/servers/{server}/php', 'Les versions de PHP d’un serveur : version exacte et du paquet, types (cli, fpm, apache2, cgi…), provenance, fin de support.'],
+        ['/api/v1/php', 'Les versions de PHP de la flotte. Filtres ?status=eol|ending|supported|unknown et ?branch=8.1.'],
         ['/api/v1/domains', 'Tous les domaines servis, avec où chacun est servi. Filtre ?server=<slug>.'],
         ['/api/v1/inventory/ansible', 'L’inventaire dynamique Ansible (hôtes = slugs, groupes, variables).'],
     ];

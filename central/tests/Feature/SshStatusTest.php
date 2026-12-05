@@ -78,7 +78,7 @@ it('stores the summary at each inventory, keeps it when the section fails and cl
     expect($server->ssh_version)->toBeNull()->and($server->ssh_pq_kex)->toBeNull()->and($server->ssh_rsa)->toBeNull();
 });
 
-it('shows OpenSSH on the server sheet and in the server list, with filters', function () {
+it('shows OpenSSH and its post-quantum key exchange on the server sheet and in the server list', function () {
     $this->actingAs(User::factory()->create(), 'web');
     [$modern] = enrolledServer('modern', 'm1');
     $modern->forceFill(['ssh_version' => '10.0p2', 'ssh_pq_kex' => true, 'ssh_rsa' => false])->save();
@@ -89,17 +89,14 @@ it('shows OpenSSH on the server sheet and in the server list, with filters', fun
     Livewire::test(ViewServer::class, ['record' => $modern->getRouteKey()])
         ->assertSee('OpenSSH')
         ->assertSee('10.0p2')
-        ->assertSee('KEX post-quantique · RSA non accepté');
+        ->assertSee('KEX post-quantique · Détail dans l’onglet « SSH »')
+        ->assertDontSee('RSA');
 
     Livewire::test(ListServers::class)
         ->assertSee('8.4p1')
-        ->assertSee('RSA accepté')
+        ->assertSee('pas post-quantique')
+        ->assertDontSee('RSA accepté')
         ->filterTable('ssh_without_pq_kex')
-        ->assertCanSeeTableRecords([$old])
-        ->assertCanNotSeeTableRecords([$modern, $unknown]);
-
-    Livewire::test(ListServers::class)
-        ->filterTable('ssh_rsa')
         ->assertCanSeeTableRecords([$old])
         ->assertCanNotSeeTableRecords([$modern, $unknown]);
 });
