@@ -69,6 +69,49 @@ it('turns an nft ruleset into rows grouped by table and chain', function () {
     ])->and(NftRuleset::ruleCount(nftRuleset()))->toBe(3);
 });
 
+/** What iptables-nft writes on a Docker host: ip filter with FORWARD and DOCKER chains, ip nat with xt targets. */
+function dockerNftRuleset(): array
+{
+    return ['nftables' => [
+        ['metainfo' => ['version' => '1.0.9']],
+        ['table' => ['family' => 'ip', 'name' => 'nat']],
+        ['chain' => ['family' => 'ip', 'table' => 'nat', 'name' => 'DOCKER']],
+        ['chain' => ['family' => 'ip', 'table' => 'nat', 'name' => 'PREROUTING', 'type' => 'nat', 'hook' => 'prerouting', 'prio' => -100, 'policy' => 'accept']],
+        ['rule' => ['family' => 'ip', 'table' => 'nat', 'chain' => 'DOCKER', 'expr' => [
+            ['match' => ['op' => '!=', 'left' => ['meta' => ['key' => 'iifname']], 'right' => 'docker0']],
+            ['xt' => ['type' => 'target', 'name' => 'DNAT']],
+        ]]],
+        ['table' => ['family' => 'ip', 'name' => 'filter']],
+        ['chain' => ['family' => 'ip', 'table' => 'filter', 'name' => 'FORWARD', 'type' => 'filter', 'hook' => 'forward', 'prio' => 0, 'policy' => 'drop']],
+        ['chain' => ['family' => 'ip', 'table' => 'filter', 'name' => 'DOCKER']],
+        ['rule' => ['family' => 'ip', 'table' => 'filter', 'chain' => 'DOCKER', 'expr' => [
+            ['match' => ['op' => '!=', 'left' => ['meta' => ['key' => 'iifname']], 'right' => 'docker0']],
+            ['drop' => null],
+        ]]],
+        ['table' => ['family' => 'inet', 'name' => 'own']],
+        ['chain' => ['family' => 'inet', 'table' => 'own', 'name' => 'output', 'type' => 'filter', 'hook' => 'output', 'prio' => 0, 'policy' => 'accept']],
+        ['rule' => ['family' => 'inet', 'table' => 'own', 'chain' => 'output', 'expr' => [
+            ['xt' => ['type' => 'match', 'name' => 'conntrack']],
+            ['accept' => null],
+        ]]],
+    ]];
+}
+
+it('shows the tables iptables-nft wrote as one line each, without counting their rules', function () {
+    expect(NftRuleset::rows(dockerNftRuleset()))->toBe([
+        ['table' => 'ip nat', 'chain' => null, 'conditions' => 'Table écrite par iptables (iptables-nft) : ses règles sont dans le tableau « iptables »', 'action' => null, 'comment' => null],
+        ['table' => 'ip filter', 'chain' => null, 'conditions' => 'Table écrite par iptables (iptables-nft) : ses règles sont dans le tableau « iptables »', 'action' => null, 'comment' => null],
+        ['table' => 'inet own', 'chain' => 'output', 'conditions' => 'Politique par défaut (type filter, hook output, priority 0)', 'action' => 'accept', 'comment' => null],
+        ['table' => 'inet own', 'chain' => 'output', 'conditions' => 'xt match conntrack', 'action' => 'accept', 'comment' => null],
+    ])->and(NftRuleset::ruleCount(dockerNftRuleset()))->toBe(1)
+        ->and(NftRuleset::iptablesTables(dockerNftRuleset()))->toBe(['ip nat', 'ip filter']);
+
+    networkSection($this->server, ['nft' => dockerNftRuleset()]);
+    firewallTable(NftablesTable::class, $this->server)
+        ->assertSee('1 règle · 2 tables écrites par iptables, voir « iptables »')
+        ->assertDontSee('"type":"target"');
+});
+
 it('turns iptables-save lines into rows, numbered per chain', function () {
     $rows = IptablesRules::rows([
         '*filter',

@@ -84,7 +84,9 @@ class ServersTable
                     ->color(fn (Server $record) => FirewallStatus::badge($record->firewall_engines)['color'])
                     ->tooltip(fn (Server $record) => match (FirewallStatus::protects($record->firewall_engines)) {
                         null => 'Pas encore déterminé : il faut un inventaire avec la section réseau (agent 0.5 ou plus récent)',
-                        false => 'Aucune règle ne filtre le trafic entrant (UFW, nftables, iptables). Le pare-feu de l’hébergeur n’est pas visible d’ici.',
+                        false => 'Aucune règle ne filtre le trafic entrant (UFW, nftables, iptables). '
+                            .(($note = FirewallStatus::dockerNote($record->docker_version)) ? $note.'. ' : '')
+                            .'Le pare-feu de l’hébergeur n’est pas visible d’ici.',
                         true => 'Filtre le trafic entrant',
                     }),
                 TextColumn::make('ssh_version')

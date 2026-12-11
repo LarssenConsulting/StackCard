@@ -146,8 +146,12 @@ class ServerInfolist
             null => null,
             default => "UFW : {$record->ufw_status}",
         };
-        if (FirewallStatus::protects($record->firewall_engines) === null) {
+        $protects = FirewallStatus::protects($record->firewall_engines);
+        if ($protects === null) {
             $parts[] = 'Moteurs non déterminés : il faut un inventaire avec la section réseau (agent 0.5 ou plus récent)';
+        } elseif ($protects === false) {
+            $parts[] = 'Rien ne filtre le trafic entrant vers la machine';
+            $parts[] = FirewallStatus::dockerNote($record->docker_version);
         }
         $parts[] = 'Détail dans l’onglet « Pare-feu »';
 

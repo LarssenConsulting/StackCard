@@ -89,7 +89,11 @@ class FirewallStatus
             }
         }
 
+        $iptables = NftRuleset::iptablesTables($ruleset);
         foreach ($chains as $table => $tableChains) {
+            if (in_array($table, $iptables, true)) {
+                continue;   // iptables-nft: judged as iptables
+            }
             foreach ($tableChains as $name => $chain) {
                 if (($chain['hook'] ?? null) !== 'input' || ($chain['type'] ?? 'filter') !== 'filter' || $name === 'INPUT') {
                     continue;
@@ -193,6 +197,14 @@ class FirewallStatus
         }
 
         return false;
+    }
+
+    /** Why Docker's many drop rules do not make a server protected; null without Docker. */
+    public static function dockerNote(?string $dockerVersion): ?string
+    {
+        return filled($dockerVersion)
+            ? 'Les règles posées par Docker (chaînes FORWARD, DOCKER) ne filtrent que le trafic vers les conteneurs, pas celui destiné à la machine'
+            : null;
     }
 
     private static function nftTable(array $body): string

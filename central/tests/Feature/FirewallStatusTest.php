@@ -47,6 +47,28 @@ it('does not count an accept-only input chain, nor the tables written by iptable
         ->and(FirewallStatus::engines(['nft' => nftInput('drop', chain: 'INPUT', family: 'ip')], 'inactive'))->toBe([]);
 });
 
+it('does not take the Docker tables of iptables-nft for an nftables firewall', function () {
+    $docker = ['nftables' => [
+        ['chain' => ['family' => 'ip', 'table' => 'filter', 'name' => 'FORWARD', 'type' => 'filter', 'hook' => 'forward', 'prio' => 0, 'policy' => 'drop']],
+        // A chain on the input hook in an iptables-nft table still belongs to iptables.
+        ['chain' => ['family' => 'ip', 'table' => 'filter', 'name' => 'guard', 'type' => 'filter', 'hook' => 'input', 'prio' => 0, 'policy' => 'drop']],
+        ['rule' => ['family' => 'ip', 'table' => 'filter', 'chain' => 'DOCKER', 'expr' => [['drop' => null]]]],
+    ]];
+
+    expect(FirewallStatus::engines(['nft' => $docker], 'inactive'))->toBe([])
+        ->and(FirewallStatus::engines(['nft' => nftInput('drop', table: 'own')], 'inactive'))->toBe(['nftables']);
+});
+
+it('explains on the sheet why Docker rules do not protect the machine', function () {
+    $this->actingAs(User::factory()->create(), 'web');
+    [$server] = enrolledServer();
+    $server->forceFill(['firewall_engines' => [], 'docker_version' => '27.3.1', 'ufw_status' => 'inactive'])->save();
+
+    Livewire::test(ViewServer::class, ['record' => $server->getRouteKey()])
+        ->assertSee('Rien ne filtre le trafic entrant vers la machine')
+        ->assertSee('ne filtrent que le trafic vers les conteneurs');
+});
+
 it('sees iptables through the INPUT policy or a rule reached from INPUT, but not Docker chains', function () {
     expect(FirewallStatus::engines(['iptables' => iptablesLines([':INPUT DROP [0:0]'])], 'inactive'))->toBe(['iptables'])
         ->and(FirewallStatus::engines(['iptables_legacy' => iptablesLines([

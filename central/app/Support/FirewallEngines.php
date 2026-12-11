@@ -23,7 +23,13 @@ class FirewallEngines
             return ['status' => self::notRead($network->source_errors['nft'] ?? null), 'rows' => []];
         }
 
-        return ['status' => self::ruleLabel(NftRuleset::ruleCount($ruleset)), 'rows' => NftRuleset::rows($ruleset)];
+        $status = self::ruleLabel(NftRuleset::ruleCount($ruleset));
+        $iptables = count(NftRuleset::iptablesTables($ruleset));
+        if ($iptables > 0) {
+            $status .= ' · '.($iptables === 1 ? '1 table écrite par iptables' : "{$iptables} tables écrites par iptables").', voir « iptables »';
+        }
+
+        return ['status' => $status, 'rows' => NftRuleset::rows($ruleset)];
     }
 
     /** @return array{status: string, rows: list<array<string, mixed>>} */
