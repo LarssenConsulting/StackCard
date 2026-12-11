@@ -18,7 +18,7 @@ class AnsibleInventoryController extends Controller
             ->where('status', Server::STATUS_ACTIVE)
             ->where('ansible_excluded', false)
             ->orderBy('slug')
-            ->with('phpVersions')
+            ->with(['phpVersions', 'tags'])
             ->get()
             ->filter(fn (Server $server) => $server->ansibleState() === 'included');
 
@@ -55,7 +55,13 @@ class AnsibleInventoryController extends Controller
                 // Branches matched `\d+.\d+` at ingest: nothing Jinja could read.
                 'stackcard_php_versions' => $server->phpVersions->sortBy('id')->pluck('branch')->values()->all(),
                 'stackcard_php_eol' => $server->phpVersions->contains(fn ($row) => $row->supportStatus() === 'eol'),
+                // Typed by an admin and matched against Tag::SLUG_PATTERN: nothing Jinja could read.
+                'stackcard_tags' => $server->tags->pluck('slug')->sort()->values()->all(),
             ];
+            // Prefixed so a tag can never merge into a computed group such as `stale` or `php_eol`.
+            foreach ($server->tags as $tag) {
+                $groups[$tag->groupName()][] = $slug;
+            }
 
             if (preg_match('/Ubuntu (\d{2})\.(\d{2})/', (string) $server->os, $m)) {
                 $groups["ubuntu_{$m[1]}_{$m[2]}"][] = $slug;

@@ -32,7 +32,7 @@ class ServerReadController extends Controller
 
     public function index(): JsonResponse
     {
-        return response()->json(['data' => Server::query()->orderBy('id')->get()->map(self::summary(...))->all()]);
+        return response()->json(['data' => Server::query()->with('tags')->orderBy('id')->get()->map(self::summary(...))->all()]);
     }
 
     public function show(string $server): JsonResponse
@@ -99,6 +99,7 @@ class ServerReadController extends Controller
             ]),
             'slug_locked' => $server->isSlugLocked(),
             ...$server->only(['connect_address', 'connect_port', 'approved_ip', 'ansible_excluded']),
+            'tags' => $server->tags->pluck('slug')->sort()->values()->all(),
             'updates_state' => $updatesState,
             'updates_pending' => $updatesState === 'unknown' ? null : $server->updates_count,
             'security_updates_pending' => $updatesState === 'unknown' ? null : $server->security_updates_count,

@@ -6,6 +6,7 @@ use App\Support\ServerSlug;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Laravel\Sanctum\HasApiTokens;
 
@@ -189,6 +190,12 @@ class Server extends Model
     public function updates(): HasMany
     {
         return $this->hasMany(ServerUpdate::class);
+    }
+
+    /** Tags put by an admin; each one is the Ansible group `tag_<slug>`. */
+    public function tags(): BelongsToMany
+    {
+        return $this->belongsToMany(Tag::class)->orderBy('tags.slug');
     }
 
     /** Installed PHP branches (App\Support\PhpVersions); inserted by version, so order by id. */

@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Servers\Schemas;
 
 use App\Models\Server;
 use App\Support\ServerSlug;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -66,6 +67,14 @@ class ServerForm
                 Toggle::make('ansible_excluded')
                     ->label('Exclure de l’inventaire Ansible')
                     ->helperText('Le serveur reste dans StackCard, mais Ansible (Semaphore) ne le voit plus : par exemple un bastion joignable seulement par VPN.')
+                    ->disabled(fn () => ! self::isAdmin()),
+                Select::make('tags')
+                    ->label('Tags')
+                    ->helperText('Chaque tag est un groupe Ansible tag_<identifiant> : Semaphore peut cibler ces serveurs.')
+                    ->relationship('tags', 'name')
+                    ->multiple()
+                    ->preload()
+                    // Disabled fields are not saved: only an admin decides where a playbook runs.
                     ->disabled(fn () => ! self::isAdmin()),
                 Textarea::make('notes')
                     ->label('Notes')

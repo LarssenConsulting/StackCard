@@ -4,10 +4,12 @@ namespace App\Filament\Resources\Servers\Tables;
 
 use App\Filament\Resources\Servers\Actions\ApproveIpAction;
 use App\Filament\Resources\Servers\Actions\GenerateEnrollmentTokenAction;
+use App\Filament\Resources\Servers\Actions\TagServersBulkAction;
 use App\Filament\Resources\Servers\Actions\UpgradeAgentAction;
 use App\Filament\Resources\Servers\RelationManagers\PhpRelationManager;
 use App\Filament\Resources\Servers\Schemas\ServerStatus;
 use App\Models\Server;
+use App\Models\Tag;
 use App\Support\AgentRelease;
 use App\Support\DisplaySettings;
 use App\Support\FirewallStatus;
@@ -26,7 +28,7 @@ class ServersTable
     public static function configure(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => $query->with('phpVersions'))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['phpVersions', 'tags']))
             ->defaultSort('name')
             ->columns([
                 TextColumn::make('name')
@@ -39,6 +41,11 @@ class ServersTable
                     ->searchable()
                     ->copyable()
                     ->description(fn (Server $record) => $record->isSlugLocked() ? null : 'non figé')
+                    ->placeholder('—'),
+                TextColumn::make('tags.name')
+                    ->label('Tags')
+                    ->badge()
+                    ->color(fn (Server $record, string $state) => $record->tags->firstWhere('name', $state)?->color ?? 'gray')
                     ->placeholder('—'),
                 TextColumn::make('primary_ip')
                     ->label('Adresse')
@@ -136,6 +143,12 @@ class ServersTable
                     Server::STATUS_PENDING => 'En attente',
                     Server::STATUS_REVOKED => 'Révoqué',
                 ]),
+                SelectFilter::make('tags')
+                    ->label('Tag')
+                    ->relationship('tags', 'name')
+                    ->multiple()
+                    ->preload()
+                    ->visible(fn () => Tag::query()->exists()),
                 Filter::make('security_updates')
                     ->label('Mises à jour de sécurité')
                     ->toggle()
@@ -174,6 +187,10 @@ class ServersTable
                 EditAction::make(),
                 GenerateEnrollmentTokenAction::make()->label('Jeton d’enrôlement'),
                 ApproveIpAction::make(),
+            ])
+            ->toolbarActions([
+                TagServersBulkAction::attach(),
+                TagServersBulkAction::detach(),
             ]);
     }
 

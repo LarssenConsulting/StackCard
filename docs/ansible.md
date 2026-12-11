@@ -32,7 +32,7 @@ Le central expose un inventaire dynamique, `GET /api/v1/inventory/ansible`, et l
   `stackcard_ssh_rsa` (booléens) viennent de la dernière section `ssh` valide (agent 0.8) et valent `null` sinon.
   `stackcard_php_versions` (branches de PHP installées, ex. `['8.1', '8.3']`, vide si aucune ou paquets jamais lus) et
   `stackcard_php_eol` (booléen : une branche n'est plus corrigée) viennent des sections `packages`, `php` et
-  `apt_sources` (agent 0.5).
+  `apt_sources` (agent 0.5). `stackcard_tags` liste les identifiants des tags posés sur le serveur (triés).
 - Groupes, émis seulement s'ils ne sont pas vides : `ubuntu_22_04`, `ubuntu_24_04`, `ubuntu_26_04` (selon l'OS),
   `apache`, `mysql`, `docker` (service détecté) et `stale` (serveur muet depuis plus de 3 h : ses données et son
   adresse peuvent être périmées). Le groupe `all` liste tous les hôtes et ces groupes.
@@ -48,6 +48,28 @@ Le central expose un inventaire dynamique, `GET /api/v1/inventory/ansible`, et l
 - Groupes PHP, émis seulement s'ils ne sont pas vides : `php_8_1`, `php_8_3`… (branche installée) et `php_eol` (au
   moins une branche plus corrigée : un paquet des dépôts Ubuntu suit la fin de sa version d'Ubuntu, ou de l'ESM avec
   Ubuntu Pro ; tout autre paquet suit php.net ; dates dans `central/config/php_support.php`).
+- Groupes de tags, émis seulement s'ils ne sont pas vides : `tag_<identifiant>` pour chaque tag (voir « Tags »
+  ci-dessous). Le préfixe `tag_` évite toute collision avec les groupes calculés.
+
+## Tags : cibler des serveurs choisis à la main
+
+Un admin crée les tags dans « Réglages » → « Tags » (libellé, identifiant, couleur), puis les pose sur les
+serveurs : champ « Tags » de la fiche, ou actions groupées « Ajouter des tags » / « Retirer des tags » dans la
+liste des serveurs. Chaque tag devient le groupe `tag_<identifiant>` de l'inventaire.
+
+L'identifiant (lettres minuscules, chiffres et `_`) est proposé depuis le libellé et **figé après la création** :
+on peut renommer le libellé sans casser les playbooks. Supprimer un tag fait disparaître son groupe. Seuls les
+admins créent, modifient, suppriment et posent des tags ; les autres comptes les voient et filtrent dessus.
+
+```yaml
+# Ne viser que les serveurs tagués « Production » (identifiant prod)
+- hosts: tag_prod
+  tasks:
+    - ansible.builtin.ping:
+```
+
+Dans Semaphore, le champ « Limit » d'un modèle de tâche accepte aussi `tag_prod` ou `tag_prod:&security_updates`
+(serveurs à la fois tagués `prod` et en attente de correctifs de sécurité).
 
 ## Mises à jour APT : cibler les serveurs et régler l'agent
 

@@ -454,7 +454,7 @@ paths:
         `ssh_without_pq_kex` (sshd ne propose pas d'échange de clés hybride post-quantique) et `ssh_rsa` (clé hôte RSA
         ou clés utilisateur RSA acceptées), d'après la dernière section `ssh` valide (agent 0.8 ; un serveur inconnu
         n'est dans aucun des deux), `php_X_Y` (branche de PHP installée) et `php_eol` (une branche installée n'est plus
-        corrigée, voir `/api/v1/php`).
+        corrigée, voir `/api/v1/php`), et `tag_<slug>` pour chaque tag posé par un admin (voir `stackcard_tags`).
         Le groupe `all` liste tous les hôtes et les groupes dérivés. Le script `docs/ansible/stackcard_inventory.py` s'en sert.
       responses:
         '200':
@@ -495,6 +495,7 @@ paths:
                             stackcard_ssh_rsa: {type: boolean, nullable: true, description: Clé hôte RSA ou clés utilisateur RSA acceptées ; null si inconnu.}
                             stackcard_php_versions: {type: array, items: {type: string}, example: ['8.1', '8.3'], description: Branches de PHP installées ; vide si aucune ou paquets jamais lus.}
                             stackcard_php_eol: {type: boolean, description: Une branche installée n'est plus corrigée.}
+                            stackcard_tags: {type: array, items: {type: string}, example: [prod, web], description: "Identifiants des tags posés par un admin (triés) ; chacun donne le groupe `tag_<identifiant>`."}
                   all:
                     type: object
                     required: [hosts, children]
@@ -507,7 +508,7 @@ paths:
                         items: {type: string}
                 additionalProperties:
                   type: object
-                  description: Un groupe dérivé (`apache`, `docker`, `mysql`, `php_eol`, `php_X_Y`, `reboot_required`, `security_updates`, `ssh_rsa`, `ssh_without_pq_kex`, `stale`, `ubuntu_XX_YY`, `updates_pending`).
+                  description: Un groupe dérivé (`apache`, `docker`, `mysql`, `php_eol`, `php_X_Y`, `reboot_required`, `security_updates`, `ssh_rsa`, `ssh_without_pq_kex`, `stale`, `tag_<slug>`, `ubuntu_XX_YY`, `updates_pending`).
                   properties:
                     hosts:
                       type: array
@@ -920,7 +921,7 @@ components:
         - $ref: '#/components/schemas/PhpVersion'
     ServerSummary:
       type: object
-      required: [id, name, slug, slug_locked, status, updates_state, updates_pending, security_updates_pending, phased_updates, reboot_required, apt_cache_updated_at, stale]
+      required: [id, name, slug, slug_locked, status, tags, updates_state, updates_pending, security_updates_pending, phased_updates, reboot_required, apt_cache_updated_at, stale]
       properties:
         id:
           type: integer
@@ -946,6 +947,13 @@ components:
         ansible_excluded:
           type: boolean
           description: Exclu de l'inventaire Ansible par un admin (le serveur reste dans les autres réponses).
+        tags:
+          type: array
+          items: {type: string}
+          example: [prod, web]
+          description: >-
+            Identifiants des tags posés par un admin, triés. Chacun est le groupe Ansible `tag_<identifiant>` ;
+            l'identifiant ne change jamais après la création du tag.
         approved_ip:
           type: string
           nullable: true

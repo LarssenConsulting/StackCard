@@ -269,3 +269,14 @@ it('answers 404 for an unknown or upper-case slug', function () {
     readApi($this, $this->token, 'servers/inconnu')->assertNotFound()->assertJsonStructure(['message']);
     readApi($this, $this->token, 'servers/WEB01')->assertNotFound();
 });
+
+it('lists the tags of a server by their slug', function () {
+    $this->server->tags()->attach([
+        \App\Models\Tag::create(['name' => 'Web', 'slug' => 'web'])->id,
+        \App\Models\Tag::create(['name' => 'Production', 'slug' => 'prod'])->id,
+    ]);
+
+    readApi($this, $this->token, 'servers')->assertJsonPath('data.0.tags', ['prod', 'web']);
+    app('auth')->forgetGuards();
+    readApi($this, $this->token, "servers/{$this->server->slug}")->assertJsonPath('data.tags', ['prod', 'web']);
+});

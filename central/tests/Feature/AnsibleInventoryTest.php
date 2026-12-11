@@ -198,3 +198,38 @@ it('groups servers by post-quantum key exchange and RSA from the last ssh sectio
 
     expect($response->json('all.children'))->toContain('ssh_without_pq_kex', 'ssh_rsa');
 });
+
+it('groups servers by tag', function () {
+    $prod = \App\Models\Tag::create(['name' => 'Production', 'slug' => 'prod']);
+    $web = \App\Models\Tag::create(['name' => 'Web', 'slug' => 'web']);
+    ansibleServer('web01')->tags()->attach([$web->id, $prod->id]);
+    ansibleServer('web02')->tags()->attach($prod);
+    ansibleServer('db01');
+
+    $response = readApi($this, $this->token, 'inventory/ansible')
+        ->assertJsonPath('tag_prod.hosts', ['web01', 'web02'])
+        ->assertJsonPath('tag_web.hosts', ['web01'])
+        ->assertJsonPath('_meta.hostvars.web01.stackcard_tags', ['prod', 'web'])
+        ->assertJsonPath('_meta.hostvars.web02.stackcard_tags', ['prod'])
+        ->assertJsonPath('_meta.hostvars.db01.stackcard_tags', []);
+
+    expect($response->json('all.children'))->toContain('tag_prod', 'tag_web');
+});
+
+it('leaves excluded servers out of tag groups', function () {
+    $ops = \App\Models\Tag::create(['name' => 'Ops', 'slug' => 'ops']);
+    ansibleServer('bastion', ['ansible_excluded' => true])->tags()->attach($ops);
+    ansibleServer('web01');
+
+    expect(readApi($this, $this->token, 'inventory/ansible')->json())->not->toHaveKey('tag_ops');
+});
+
+it('drops the group of a deleted tag', function () {
+    $prod = \App\Models\Tag::create(['name' => 'Production', 'slug' => 'prod']);
+    ansibleServer('web01')->tags()->attach($prod);
+    $prod->delete();
+
+    readApi($this, $this->token, 'inventory/ansible')
+        ->assertJsonMissingPath('tag_prod')
+        ->assertJsonPath('_meta.hostvars.web01.stackcard_tags', []);
+});

@@ -29,6 +29,11 @@ class ServerInfolist
                             ->color('warning')
                             ->state('non figé')
                             ->visible(fn (Server $record) => ! $record->isSlugLocked()),
+                        TextEntry::make('tags.name')
+                            ->label('Tags')
+                            ->badge()
+                            ->color(fn (Server $record, string $state) => $record->tags->firstWhere('name', $state)?->color ?? 'gray')
+                            ->placeholder('—'),
                         TextEntry::make('connect_address')->label('Adresse de connexion')->placeholder('—')->copyable(),
                         TextEntry::make('connect_port')->label('Port SSH')->placeholder('—'),
                         TextEntry::make('ansible_state')

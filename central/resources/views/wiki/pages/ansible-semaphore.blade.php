@@ -25,7 +25,7 @@
         renomme le serveur. Variables d’hôte : <code>ansible_host</code> (l’adresse sûre), <code>ansible_port</code>
         (seulement si un port SSH est saisi dans StackCard), et des variables <code>stackcard_*</code> : nom, hostname,
         FQDN, système, <code>stackcard_stale</code>, date du dernier envoi, état et compteurs des mises à jour,
-        redémarrage requis, branches de PHP installées (<code>stackcard_php_versions</code>) et PHP obsolète (<code>stackcard_php_eol</code>).
+        redémarrage requis, branches de PHP installées (<code>stackcard_php_versions</code>), PHP obsolète (<code>stackcard_php_eol</code>) et tags (<code>stackcard_tags</code>).
     </p>
     <h3>Groupes automatiques</h3>
     <p>Déduits des données, sans saisie ; un groupe vide n’est pas émis.</p>
@@ -41,6 +41,7 @@
                 <tr><td><code>reboot_required</code></td><td>redémarrage requis</td></tr>
                 <tr><td><code>php_8_1</code>, <code>php_8_3</code>…</td><td>les serveurs où cette branche de PHP est installée</td></tr>
                 <tr><td><code>php_eol</code></td><td>au moins une branche de PHP qui n’est plus corrigée</td></tr>
+                <tr><td><code>tag_prod</code>, <code>tag_web</code>…</td><td>(manuels) les serveurs portant ce tag, posé à la main par un admin (« Réglages » → « Tags ») ; l’identifiant du tag est figé après sa création</td></tr>
             </tbody>
         </table>
     </div>
