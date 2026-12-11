@@ -59,7 +59,16 @@ class ServerInfolist
                         TextEntry::make('os')->label('Système')->placeholder('—'),
                         TextEntry::make('kernel')->label('Noyau')->placeholder('—'),
                         TextEntry::make('virtualization')->label('Virtualisation')->placeholder('—'),
-                        TextEntry::make('apache_version')->label('Apache')->placeholder('—'),
+                        TextEntry::make('apache_version')
+                            ->label('Apache')
+                            ->placeholder('—')
+                            // The Debian revision tells whether Ubuntu's patches are applied; 2.4.58 alone does not.
+                            ->state(fn (Server $record) => match (true) {
+                                blank($record->apache_package_version) => $record->apache_version,
+                                blank($record->apache_version) => "paquet {$record->apache_package_version}",
+                                default => "{$record->apache_version} (paquet {$record->apache_package_version})",
+                            })
+                            ->helperText(fn (Server $record) => self::apacheUpdateHelp($record)),
                         TextEntry::make('mysql_version')->label('MySQL / MariaDB')->placeholder('—'),
                         TextEntry::make('docker_version')->label('Docker')->placeholder('—'),
                         TextEntry::make('ssh_version')
@@ -126,6 +135,21 @@ class ServerInfolist
         };
 
         return $summary.' · Détail dans l’onglet « PHP »';
+    }
+
+    /**
+     * « Mise à jour disponible : 2.4.58-1ubuntu8.6 (sécurité) » from the last known APT data, else nothing.
+     * The APT rows can be older than the packages section (apt_updates in error): an upgrade already
+     * installed is not offered again.
+     */
+    private static function apacheUpdateHelp(Server $record): ?string
+    {
+        $update = $record->updates()->where('package', 'apache2')->first();
+        if ($update === null || $update->candidate_version === $record->apache_package_version) {
+            return null;
+        }
+
+        return "Mise à jour disponible : {$update->candidate_version}".($update->security ? ' (sécurité)' : '');
     }
 
     /** Post-quantum key exchange, detailed (with RSA use) in the « SSH » tab. */

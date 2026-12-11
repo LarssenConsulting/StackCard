@@ -91,6 +91,7 @@ class IngestSnapshot
         $this->storeSections($server, $sections);
         $this->storeFirewall($server, $sections);
         $this->storeSsh($server, $sections);
+        $this->storeApachePackage($server, $sections);
         $this->storeUpdates($server, $sections);
         $this->storePhp($server, $sections);
 
@@ -172,6 +173,30 @@ class IngestSnapshot
         } elseif ($error === null && is_array($ssh['data'] ?? null)) {
             $server->forceFill(SshStatus::summary($ssh['data']));
         }
+    }
+
+    /**
+     * Debian version of the installed apache2 package (`2.4.58-1ubuntu8.5`), which tells whether Ubuntu's
+     * patches are applied where `apache2 -v` only says 2.4.58. Only a valid packages section changes it
+     * (in error, not due or not sent: last value kept); apache2 absent or not `ii`/`hi`: null. Saved by storeUpdates,
+     * so it must run before it.
+     */
+    private function storeApachePackage(Server $server, array $sections): void
+    {
+        $packages = $sections['packages'] ?? null;
+        if ($packages === null || ($packages['error'] ?? null) !== null || ! is_array($packages['data'] ?? null)) {
+            return;
+        }
+        $version = null;
+        foreach ($packages['data'] as $row) {
+            // `hi` = installed and held (apt-mark hold): the one case where the version matters most.
+            if (is_array($row) && ($row['package'] ?? null) === 'apache2' && in_array($row['status'] ?? null, ['ii', 'hi'], true)) {
+                $candidate = $row['version'] ?? null;
+                $version = is_string($candidate) && preg_match('/^[0-9A-Za-z.+~:-]{1,255}$/', $candidate) ? $candidate : null;
+                break;
+            }
+        }
+        $server->forceFill(['apache_package_version' => $version]);
     }
 
     /**

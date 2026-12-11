@@ -986,6 +986,14 @@ components:
         apache_version:
           type: string
           nullable: true
+        apache_package_version:
+          type: string
+          nullable: true
+          example: 2.4.58-1ubuntu8.5
+          description: >-
+            Version Debian du paquet `apache2` installé, qui dit si les correctifs Ubuntu sont appliqués
+            (`apache_version` ne donne que 2.4.58). Tirée de la dernière section `packages` valide ; null si inconnue
+            ou paquet absent.
         mysql_version:
           type: string
           nullable: true
