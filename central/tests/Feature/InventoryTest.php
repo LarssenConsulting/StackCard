@@ -459,3 +459,33 @@ it('still accepts agents 0.3, which send no UFW section, and servers without UFW
     'agent 0.3' => [null],
     'no ufw' => [['ufw' => null]],
 ]);
+
+it('retries an inventory caught in a deadlock instead of answering 500', function () {
+    // Many agents sending at the same second (an Ansible run) can deadlock in MySQL; the transaction is replayed.
+    $this->app->instance(\App\Actions\LinkDatabases::class, new class extends \App\Actions\LinkDatabases
+    {
+        public int $calls = 0;
+
+        public function __invoke(): void
+        {
+            if (++$this->calls === 1) {
+                throw new \Illuminate\Database\QueryException('mysql', 'delete from `firewall_rules`', [], new \PDOException(
+                    'SQLSTATE[40001]: Serialization failure: 1213 Deadlock found when trying to get lock; try restarting transaction'
+                ));
+            }
+            parent::__invoke();
+        }
+    });
+    [$server, $token] = enrolledServer();
+
+    $this->withToken($token)->postJson('/api/v1/inventory', snapshotFixture())->assertOk();
+
+    // The test transaction (RefreshDatabase) makes the ingest a nested one, which Laravel does not roll back on a
+    // deadlock (MySQL rolls the whole outer transaction back): the first attempt's rows stay here, so the
+    // snapshot count is not asserted. Production runs it at the top level, where rollBack() precedes the replay.
+    $server->refresh();
+    expect(app(\App\Actions\LinkDatabases::class)->calls)->toBe(2)
+        // Written again on the replay, although the first attempt had already set them on the model.
+        ->and($server->hostname)->toBe(snapshotFixture()['server']['hostname'])
+        ->and($server->agent_version)->toBe(snapshotFixture()['agent_version']);
+});

@@ -15,7 +15,9 @@ use App\Models\Snapshot;
 use App\Models\SiteDomain;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
+use Illuminate\Database\DetectsConcurrencyErrors;
 use Illuminate\Support\Facades\DB;
+use PDOException;
 
 /**
  * Store a validated snapshot: keep it as history, then replace the server's
@@ -23,16 +25,34 @@ use Illuminate\Support\Facades\DB;
  */
 class IngestSnapshot
 {
+    use DetectsConcurrencyErrors;
+
+    private const DEADLOCK_ATTEMPTS = 5;
+
     public function __construct(private LinkDatabases $linkDatabases) {}
 
     public function __invoke(Server $server, array $snapshot, ?string $sourceIp): Snapshot
     {
-        return DB::transaction(function () use ($server, $snapshot, $sourceIp) {
-            $record = $this->store($server, $snapshot, $sourceIp);
-            ($this->linkDatabases)();
+        // Agents sending at the same second (an Ansible run on the whole fleet) can deadlock in MySQL, since each
+        // ingest relinks every server's databases. The rolled-back transaction is replayed rather than answered
+        // with a 500; by hand, because Laravel's own `attempts` does not replay a nested transaction.
+        for ($attempt = 1; ; $attempt++) {
+            try {
+                return DB::transaction(function () use ($server, $snapshot, $sourceIp) {
+                    $record = $this->store($server, $snapshot, $sourceIp);
+                    ($this->linkDatabases)();
 
-            return $record;
-        });
+                    return $record;
+                });
+            } catch (PDOException $e) { // QueryException, or DeadlockException from a nested transaction
+                if ($attempt >= self::DEADLOCK_ATTEMPTS || ! $this->causedByConcurrencyError($e)) {
+                    throw $e;
+                }
+                // The model still holds what the rollback undid: reload it, or Eloquent would skip those columns.
+                $server->refresh();
+                usleep(random_int(50, 250) * 1000 * $attempt);
+            }
+        }
     }
 
     private function store(Server $server, array $snapshot, ?string $sourceIp): Snapshot
