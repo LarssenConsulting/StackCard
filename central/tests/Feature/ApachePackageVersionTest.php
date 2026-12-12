@@ -123,3 +123,27 @@ it('does not offer an Apache update that is already installed', function () {
         ->assertSee('2.4.58 (paquet 2.4.58-1ubuntu8.6)')
         ->assertDontSee('Mise à jour disponible');
 });
+
+it('shows Apache in the server list, coloured by its pending upgrade', function () {
+    $this->actingAs(plainUser(), 'web');
+    [$current] = enrolledServer('current', 'm1');
+    $current->forceFill(['apache_version' => 'Apache/2.4.66 (Ubuntu)', 'apache_package_version' => '2.4.66-2ubuntu1'])->save();
+    [$behind] = enrolledServer('behind', 'm2');
+    $behind->forceFill(['apache_version' => 'Apache/2.4.58 (Ubuntu)', 'apache_package_version' => '2.4.58-1ubuntu8.5'])->save();
+    $behind->updates()->create([
+        'package' => 'apache2', 'arch' => 'amd64', 'installed_version' => '2.4.58-1ubuntu8.5',
+        'candidate_version' => '2.4.58-1ubuntu8.6', 'security' => true, 'origins' => [],
+    ]);
+    [$short] = enrolledServer('short', 'm3');
+    $short->forceFill(['apache_version' => 'Apache/2.4.52 (Ubuntu)'])->save();
+
+    Livewire::test(\App\Filament\Resources\Servers\Pages\ListServers::class)
+        ->assertTableColumnStateSet('apache', '2.4.66-2ubuntu1', $current)
+        ->assertTableColumnStateSet('apache', '2.4.58-1ubuntu8.5', $behind)
+        ->assertTableColumnStateSet('apache', 'Apache/2.4.52 (Ubuntu)', $short)
+        ->assertSee('Mise à jour disponible : 2.4.58-1ubuntu8.6 (sécurité)');
+
+    $column = fn ($record) => \App\Filament\Resources\Servers\Tables\ServersTable::apacheColor($record);
+    expect($column($current->fresh()))->toBeNull()
+        ->and($column($behind->fresh()))->toBe('danger');
+});

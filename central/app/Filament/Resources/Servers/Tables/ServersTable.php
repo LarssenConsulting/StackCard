@@ -9,6 +9,8 @@ use App\Filament\Resources\Servers\Actions\UpgradeAgentAction;
 use App\Filament\Resources\Servers\RelationManagers\PhpRelationManager;
 use App\Filament\Resources\Servers\Schemas\ServerStatus;
 use App\Models\Server;
+use App\Models\ServerPhpVersion;
+use App\Models\ServerUpdate;
 use App\Models\Tag;
 use App\Support\AgentRelease;
 use App\Support\DisplaySettings;
@@ -28,8 +30,10 @@ class ServersTable
     public static function configure(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => $query->with(['phpVersions', 'tags']))
-            ->defaultSort('name')
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['phpVersions', 'tags', 'apacheUpdate']))
+            // The manual order (admins, the same for everyone); a header sort is only temporary.
+            ->defaultSort('sort_order')
+            ->reorderable('sort_order', fn () => auth()->user()?->isAdmin() === true)
             ->columns([
                 TextColumn::make('name')
                     ->label('Nom')
@@ -39,6 +43,7 @@ class ServersTable
                 TextColumn::make('slug')
                     ->label('Slug')
                     ->searchable()
+                    ->sortable()
                     ->copyable()
                     ->description(fn (Server $record) => $record->isSlugLocked() ? null : 'non figé')
                     ->placeholder('—'),
@@ -49,6 +54,7 @@ class ServersTable
                     ->placeholder('—'),
                 TextColumn::make('primary_ip')
                     ->label('Adresse')
+                    ->sortable(['primary_ip'])
                     ->state(fn (Server $record) => $record->effectiveAddress())
                     ->description(fn (Server $record) => match (true) {
                         filled($record->connect_address) => 'manuelle',
@@ -79,6 +85,7 @@ class ServersTable
                     }),
                 TextColumn::make('updates')
                     ->label('Mises à jour')
+                    ->sortable(query: fn (Builder $query, string $direction) => $query->orderBy('updates_count', $direction))
                     ->badge()
                     ->state(fn (Server $record) => self::updatesLabel($record))
                     ->description(fn (Server $record) => $record->reboot_required ? 'redémarrage requis' : null)
@@ -113,17 +120,33 @@ class ServersTable
                     }),
                 TextColumn::make('php')
                     ->label('PHP')
+                    // By the oldest installed branch (8.1 before 8.3): the one that ends its support first.
+                    ->sortable(query: fn (Builder $query, string $direction) => $query->orderBy(
+                        ServerPhpVersion::query()->selectRaw('min(branch)')->whereColumn('server_php_versions.server_id', 'servers.id'),
+                        $direction,
+                    ))
                     ->badge()
                     ->state(fn (Server $record) => $record->phpVersions->sortBy('id')->pluck('branch')->all())
                     ->color(fn (string $state, Server $record) => PhpVersions::STATUSES[
                         $record->phpVersions->firstWhere('branch', $state)?->supportStatus() ?? 'unknown']['color'])
                     ->tooltip(fn (Server $record) => self::phpTooltip($record))
                     ->placeholder('—'),
-                TextColumn::make('os')->label('Système')->toggleable()->placeholder('—'),
+                TextColumn::make('os')->label('Système')->toggleable()->sortable()->placeholder('—'),
+                TextColumn::make('apache')
+                    ->label('Apache')
+                    // The package version tells whether Ubuntu's patches are in; `apache2 -v` alone does not.
+                    ->state(fn (Server $record) => $record->apache_package_version ?: $record->apache_version)
+                    ->color(fn (Server $record) => self::apacheColor($record))
+                    ->tooltip(fn (Server $record) => self::apacheTooltip($record))
+                    ->sortable(query: fn (Builder $query, string $direction) => $query
+                        ->orderBy('apache_package_version', $direction)->orderBy('apache_version', $direction))
+                    ->toggleable()
+                    ->placeholder('—'),
                 TextColumn::make('sites_count')->label('Sites')->counts('sites')->sortable(),
                 TextColumn::make('databases_count')->label('Bases')->counts('databases')->sortable(),
                 TextColumn::make('agent_version')
                     ->label('Agent')
+                    ->sortable()
                     ->formatStateUsing(fn (string $state) => AgentRelease::describe($state))
                     ->color(fn (?string $state) => AgentRelease::isOutdated($state) ? 'warning' : null)
                     ->tooltip(fn (?string $state) => AgentRelease::isOutdated($state) ? 'Voir comment mettre à jour' : null)
@@ -133,6 +156,7 @@ class ServersTable
                 TextColumn::make('last_seen_at')->label('Dernier envoi')->since()->sortable()->placeholder('jamais'),
                 TextColumn::make('status')
                     ->label('État')
+                    ->sortable()
                     ->badge()
                     ->state(fn (Server $record) => ServerStatus::label($record))
                     ->color(fn (Server $record) => ServerStatus::color($record)),
@@ -192,6 +216,30 @@ class ServersTable
                 TagServersBulkAction::attach(),
                 TagServersBulkAction::detach(),
             ]);
+    }
+
+    /** The pending apache2 upgrade, unless the agent already reports its candidate as installed. */
+    private static function pendingApache(Server $server): ?ServerUpdate
+    {
+        $update = $server->apacheUpdate;
+
+        return $update !== null && $update->candidate_version !== $server->apache_package_version ? $update : null;
+    }
+
+    /** Red for a security upgrade of apache2, orange for any other one, nothing when up to date. */
+    public static function apacheColor(Server $server): ?string
+    {
+        $update = self::pendingApache($server);
+
+        return $update === null ? null : ($update->security ? 'danger' : 'warning');
+    }
+
+    public static function apacheTooltip(Server $server): ?string
+    {
+        $update = self::pendingApache($server);
+
+        return $update === null ? null
+            : "Mise à jour disponible : {$update->candidate_version}".($update->security ? ' (sécurité)' : '');
     }
 
     /** « 8.1 : obsolète (php.net, 31/12/2025) · 8.3 : supportée … », one part per branch. */

@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Laravel\Sanctum\HasApiTokens;
 
 class Server extends Model
@@ -40,7 +41,7 @@ class Server extends Model
             'last_seen_at' => 'datetime', 'slug_locked_at' => 'datetime', 'ansible_excluded' => 'boolean',
             'apt_cache_updated_at' => 'datetime', 'updates_received_at' => 'datetime', 'reboot_required' => 'boolean',
             'updates_count' => 'integer', 'security_updates_count' => 'integer', 'phased_updates_count' => 'integer', 'firewall_engines' => 'array',
-            'ssh_pq_kex' => 'boolean', 'ssh_rsa' => 'boolean',
+            'ssh_pq_kex' => 'boolean', 'ssh_rsa' => 'boolean', 'sort_order' => 'integer',
         ];
     }
 
@@ -55,6 +56,10 @@ class Server extends Model
         static::creating(function (Server $server) {
             if (blank($server->slug)) {
                 $server->slug = ServerSlug::unique((string) $server->name);
+            }
+            // The list's manual order (admins, same for everyone): a new server goes to the end.
+            if (! $server->sort_order) {
+                $server->sort_order = (int) static::query()->max('sort_order') + 1;
             }
         });
     }
@@ -190,6 +195,12 @@ class Server extends Model
     public function updates(): HasMany
     {
         return $this->hasMany(ServerUpdate::class);
+    }
+
+    /** The pending apache2 upgrade, if any (one row per package and arch; apache2 is not multi-arch). */
+    public function apacheUpdate(): HasOne
+    {
+        return $this->hasOne(ServerUpdate::class)->where('package', 'apache2');
     }
 
     /** Tags put by an admin; each one is the Ansible group `tag_<slug>`. */
