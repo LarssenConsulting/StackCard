@@ -7,10 +7,11 @@ keeps the registry free of circular imports.
 import hashlib
 import json
 import threading
+import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
-from discover_agent import util
+from discover_agent import trace, util
 from discover_agent.redact import redact
 
 # Order of the spec; also the order of the envelopes sent to the central.
@@ -140,7 +141,10 @@ def run_all(due, registry=None, timeouts=None, now=util.now_utc):
         if name in WEEKLY and name not in due:
             envelopes[name] = {"error": "skipped_not_due"}
             continue
+        started = time.monotonic()
         envelopes[name] = _run_section(registry[name], timeouts.get(name, timeout_for(name)), now())
+        error = envelopes[name].get("error")
+        trace.emit(f"section {name} : {time.monotonic() - started:.1f} s" + (f" ({error})" if error else ""))
     return envelopes
 
 

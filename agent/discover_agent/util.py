@@ -4,7 +4,10 @@ import os
 import shutil
 import stat
 import subprocess
+import time
 from datetime import datetime, timezone
+
+from discover_agent import trace
 
 DEFAULT_TIMEOUT = 15
 
@@ -32,6 +35,7 @@ class CollectorError(Exception):
 def _execute(cmd, timeout, input, cwd, env):
     if cwd is not None and not os.path.isdir(cwd):
         raise CommandError(f"cwd is not a directory: {cwd}")
+    started = time.monotonic()
     try:
         # Command output is not ours to trust: a byte that is not UTF-8 must not cost the collector.
         return subprocess.run(
@@ -50,6 +54,17 @@ def _execute(cmd, timeout, input, cwd, env):
         raise CommandError(f"cwd is not a directory: {cwd}") from exc
     except subprocess.TimeoutExpired as exc:
         raise CommandTimeout(f"timeout after {timeout}s: {' '.join(cmd)}") from exc
+    finally:
+        _report_slow(cmd, time.monotonic() - started)
+
+
+# A command slower than this is named under `-v`: the usual answer to « where does the run spend its time ».
+SLOW_COMMAND = 2.0
+
+
+def _report_slow(cmd, elapsed):
+    if elapsed >= SLOW_COMMAND:
+        trace.emit(f"commande lente ({elapsed:.1f} s) : {' '.join(cmd)}")
 
 
 def run_full(cmd, timeout=DEFAULT_TIMEOUT, env=None, cwd=None):

@@ -5,7 +5,7 @@ import json
 import socket
 import sys
 
-from discover_agent import __version__, config, sections, snapshot, transport, util
+from discover_agent import __version__, config, sections, snapshot, trace, transport, util
 
 ENROLL_PATH = "/api/v1/enroll"
 INVENTORY_PATH = "/api/v1/inventory"
@@ -35,6 +35,9 @@ def _error(message):
 
 
 def _describe(exc):
+    # Its message already says what failed, address by address.
+    if isinstance(exc, transport.CentralUnreachable):
+        return str(exc)
     return f"{type(exc).__name__}: {exc}"
 
 
@@ -160,20 +163,29 @@ def build_parser():
     enroll.add_argument("--token", required=True, help="jeton d'enrôlement, ou - pour le lire sur l'entrée standard")
     enroll.add_argument("--ca-file")
     enroll.add_argument("--pin-sha256")
+    _verbose(enroll)
     enroll.set_defaults(handler=cmd_enroll)
 
     collect = commands.add_parser("collect", help="Afficher l'inventaire sans l'envoyer")
     collect.add_argument("--full", action="store_true", help="exécuter aussi les sections hebdomadaires (lent)")
+    _verbose(collect)
     collect.set_defaults(handler=cmd_collect)
 
-    for name, handler, text in (
-        ("run", cmd_run, "Collecter et envoyer l'inventaire"),
-        ("status", cmd_status, "Afficher l'état de l'agent"),
-    ):
-        commands.add_parser(name, help=text).set_defaults(handler=handler)
+    run = commands.add_parser("run", help="Collecter et envoyer l'inventaire")
+    _verbose(run)
+    run.set_defaults(handler=cmd_run)
+    commands.add_parser("status", help="Afficher l'état de l'agent").set_defaults(handler=cmd_status)
     return parser
+
+
+def _verbose(command):
+    command.add_argument(
+        "-v", "--verbose", action="store_true",
+        help="détailler chaque étape et sa durée sur la sortie d'erreur (n'envoie rien de plus)",
+    )
 
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
+    trace.enabled = getattr(args, "verbose", False)
     return args.handler(args, config.default_paths())

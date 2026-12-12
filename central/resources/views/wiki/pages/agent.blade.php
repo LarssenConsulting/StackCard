@@ -153,6 +153,7 @@ apt_refresh_hours = 6</code></pre>
 sudo discover-agent collect | less    # ce qui serait envoyé, sans l’envoyer
 sudo discover-agent collect --full    # idem avec les sections hebdomadaires (lent)
 sudo discover-agent run               # collecter et envoyer tout de suite
+sudo discover-agent run -v            # idem, chaque étape et sa durée sur la sortie d’erreur (agent ≥ 0.9.1)
 sudo systemctl start discover-agent   # un passage identique à celui du timer
 systemctl list-timers discover-agent.timer
 journalctl -u discover-agent.service -n 100 --no-pager</code></pre>

@@ -49,6 +49,7 @@ class Commands extends Page
                 'title' => 'Agent : lancer et relancer',
                 'commands' => [
                     ['Envoyer un inventaire tout de suite', 'sudo discover-agent run'],
+                    ['Idem en détaillant chaque étape et sa durée (agent ≥ 0.9.1)', 'sudo discover-agent run -v'],
                     ['Lancer un passage identique à celui du timer (même bac à sable systemd)', 'sudo systemctl start discover-agent'],
                     ['Relancer le timer horaire', 'sudo systemctl restart discover-agent.timer'],
                     ['Suspendre les envois', 'sudo systemctl disable --now discover-agent.timer'],

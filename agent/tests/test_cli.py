@@ -150,6 +150,26 @@ class CliTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("401", config.load_state(self.paths)["last_error"])
 
+    def test_run_prints_an_unreachable_central_as_is(self):
+        self.enroll()
+        message = "Central injoignable : 192.0.2.10:443 délai dépassé (15 s) ; [2001:db8::10]:443 réseau injoignable"
+        self.post.side_effect = cli.transport.CentralUnreachable(message)
+        code, _, err = self.run_cli("run")
+        self.assertEqual(code, 1)
+        self.assertEqual(config.load_state(self.paths)["last_error"], message)
+        self.assertIn(f"Envoi de l'inventaire échoué : {message}", err)
+
+    def test_verbose_is_accepted_and_off_by_default(self):
+        self.addCleanup(setattr, cli.trace, "enabled", False)
+        self.enroll()
+        self.post.side_effect = None
+        self.post.return_value = (200, {"status": "ok"})
+        self.run_cli("run")
+        self.assertFalse(cli.trace.enabled)
+        code, _, _ = self.run_cli("run", "-v")
+        self.assertEqual(code, 0)
+        self.assertTrue(cli.trace.enabled)
+
     def test_run_records_transport_exception(self):
         self.enroll()
         self.post.side_effect = ssl.SSLError("certificate verify failed")

@@ -2,7 +2,7 @@
 
 import socket
 
-from discover_agent import __version__, sections, util
+from discover_agent import __version__, sections, trace, util
 from discover_agent.redact import redact
 from discover_agent.collectors import apache, dbrefs, docker, firewall, mysql, node, server, sites, techs
 
@@ -110,7 +110,8 @@ def build_snapshot(collectors=None, sections_due=None, section_runner=None):
     }
     for name, collect in collectors.items():
         try:
-            snap[name] = collect()
+            with trace.step(f"collecteur {name}"):
+                snap[name] = collect()
         except Exception as exc:
             snap[name] = _minimal_server() if name == "server" else None
             errors.append({"collector": name, "message": _message(_describe(exc))})

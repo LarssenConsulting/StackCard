@@ -84,6 +84,7 @@ sudo discover-agent enroll --url https://sentinel.example.fr --token <jeton>
 ```bash
 sudo discover-agent status           # dernier envoi, dernière erreur, erreurs de collecte
 sudo discover-agent collect | less   # exactement ce qui serait envoyé, sans l'envoyer (peut rafraîchir le cache APT)
+sudo discover-agent run -v           # envoyer en détaillant chaque étape et sa durée (agent ≥ 0.9.1)
 systemctl list-timers discover-agent.timer
 journalctl -u discover-agent.service
 ```
@@ -136,6 +137,19 @@ l'état.
 sable. Les données `livepatch` (`kernel`), `modprobe` (`kernel_surface`) et `integrity` peuvent donc différer
 d'un passage du timer. C'est normal : l'historique peut en garder une ligne, qui ne signale aucun changement sur le
 serveur. Pour reproduire ce que voit le timer, lancez `sudo systemctl start discover-agent`.
+
+**Mode verbeux (agent ≥ 0.9.1).** `-v` (ou `--verbose`) sur `run`, `collect` et `enroll` écrit sur la sortie
+d'erreur une ligne horodatée par étape : chaque collecteur et chaque section avec sa durée (et son erreur), la
+résolution DNS du central, chaque tentative de connexion, l'envoi (taille, statut HTTP, durée), et toute commande
+système de plus de 2 s. Il ne change rien à ce qui est collecté ou envoyé ; sans `-v`, l'agent reste muet (le timer
+aussi). Exemple : `sudo discover-agent run -v 2>&1 | tee /tmp/discover-run.log`.
+
+**Central injoignable.** Depuis l'agent 0.9.1, chaque adresse du central (IPv4 et IPv6) a 15 s pour accepter la
+connexion, puis l'agent passe à la suivante ; si toutes échouent, l'erreur les cite toutes, par exemple
+`Central injoignable : 192.0.2.10:443 délai dépassé (15 s) ; [2001:db8::10]:443 réseau injoignable`. Un « délai
+dépassé » signale presque toujours un pare-feu qui jette les paquets entre le serveur et le central (règle de VLAN,
+liste d'adresses) ; « réseau injoignable » en IPv6 seul est normal sur un serveur sans route IPv6. Avant la 0.9.1,
+une adresse filtrée bloquait l'envoi 300 s et seule l'erreur de la dernière adresse était affichée.
 
 **Intégrité et modules du noyau.** Le service masque `/lib/modules` (`ProtectKernelModules=yes`). Dans ce cas
 `modules_checked` vaut `false` et `missing` compte les modules : un module modifié n'apparaît pas dans `changed`.
