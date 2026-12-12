@@ -65,7 +65,7 @@ def collect_apache(
 def _minimal_server():
     """The central needs an identity: without it the whole snapshot would be refused."""
     return {
-        "hostname": socket.gethostname(), "fqdn": None, "machine_id": None, "primary_ip": None,
+        "hostname": socket.gethostname(), "fqdn": None, "machine_id": None, "primary_ip": None, "primary_ipv6": None,
         "os": None, "kernel": None, "virtualization": None, "interfaces": [],
     }
 

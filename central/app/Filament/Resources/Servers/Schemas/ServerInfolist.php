@@ -45,6 +45,11 @@ class ServerInfolist
                         TextEntry::make('hostname')->label('Hostname')->placeholder('—'),
                         TextEntry::make('fqdn')->label('FQDN')->placeholder('—')->copyable(),
                         TextEntry::make('primary_ip')->label('IP principale')->placeholder('—')->copyable(),
+                        TextEntry::make('primary_ipv6')
+                            ->label('IPv6 principale')
+                            ->placeholder('—')
+                            ->helperText(fn (Server $record) => $record->primary_ipv6 === null ? 'Aucune route IPv6, ou agent antérieur à 0.10' : null)
+                            ->copyable(),
                         TextEntry::make('approved_ip')
                             ->label('IP validée pour Ansible')
                             ->placeholder('—')

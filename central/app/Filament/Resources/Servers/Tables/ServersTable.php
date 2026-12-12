@@ -55,14 +55,16 @@ class ServersTable
                 TextColumn::make('primary_ip')
                     ->label('Adresse')
                     ->sortable(['primary_ip'])
-                    ->state(fn (Server $record) => $record->effectiveAddress())
+                    // IPv4 (or the manual address), then the primary IPv6 an agent 0.10 reports.
+                    ->state(fn (Server $record) => array_values(array_filter([$record->effectiveAddress(), $record->primary_ipv6])))
+                    ->listWithLineBreaks()
                     ->description(fn (Server $record) => match (true) {
                         filled($record->connect_address) => 'manuelle',
                         $record->ipChangePending() => "IP changée, à valider (validée : {$record->approved_ip})",
                         default => null,
                     })
                     ->color(fn (Server $record) => blank($record->connect_address) && $record->ipChangePending() ? 'warning' : null)
-                    ->searchable(['primary_ip', 'connect_address'])
+                    ->searchable(['primary_ip', 'primary_ipv6', 'connect_address'])
                     ->copyable()
                     ->placeholder('—'),
                 TextColumn::make('ansible')
@@ -146,7 +148,8 @@ class ServersTable
                 TextColumn::make('databases_count')->label('Bases')->counts('databases')->sortable(),
                 TextColumn::make('agent_version')
                     ->label('Agent')
-                    ->sortable()
+                    // As numbers (agent_version_rank): 0.10.0 after 0.9.1.
+                    ->sortable(query: fn (Builder $query, string $direction) => $query->orderBy('agent_version_rank', $direction))
                     ->formatStateUsing(fn (string $state) => AgentRelease::describe($state))
                     ->color(fn (?string $state) => AgentRelease::isOutdated($state) ? 'warning' : null)
                     ->tooltip(fn (?string $state) => AgentRelease::isOutdated($state) ? 'Voir comment mettre à jour' : null)

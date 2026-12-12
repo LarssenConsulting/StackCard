@@ -7,6 +7,7 @@
     "fqdn": "demo-web01.example.lan",
     "machine_id": "demo-web01",
     "primary_ip": "10.0.0.50",
+    "primary_ipv6": "2001:db8::50",
     "os": "Ubuntu 24.04.1 LTS",
     "kernel": "6.8.0-45-generic",
     "virtualization": "kvm",

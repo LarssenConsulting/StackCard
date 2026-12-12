@@ -1,5 +1,6 @@
 """Server identity: names, addresses, OS and virtualization."""
 
+import ipaddress
 import json
 import platform
 import socket
@@ -26,6 +27,17 @@ def parse_route_get(json_str):
     return routes[0].get("prefsrc") if routes else None
 
 
+def parse_route_get_v6(json_str):
+    """The IPv6 source address the kernel would use to go out, if it is a global one; else None."""
+    routes = json.loads(json_str)
+    prefsrc = routes[0].get("prefsrc") if routes else None
+    try:
+        address = ipaddress.IPv6Address(prefsrc or "")
+    except ValueError:  # IPv4, a zone (%eth0), or nothing
+        return None
+    return None if address.is_link_local or address.is_loopback else str(address)
+
+
 def parse_os_release(text):
     for line in text.splitlines():
         if line.startswith("PRETTY_NAME="):
@@ -47,6 +59,8 @@ def collect_server(runner=util.run, reader=util.read_text):
         "fqdn": socket.getfqdn(),
         "machine_id": (reader("/etc/machine-id") or "").strip() or None,
         "primary_ip": _safe(lambda: parse_route_get(runner(["ip", "-j", "route", "get", "1.1.1.1"]))),
+        # Agent 0.10: no IPv6 route (or only link-local) gives None, and nothing else changes.
+        "primary_ipv6": _safe(lambda: parse_route_get_v6(runner(["ip", "-j", "-6", "route", "get", "2001:4860:4860::8888"]))),
         "os": parse_os_release(os_release),
         "kernel": platform.release(),
         # systemd-detect-virt exits 1 and prints "none" on bare metal.

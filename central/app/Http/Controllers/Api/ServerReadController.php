@@ -94,7 +94,7 @@ class ServerReadController extends Controller
 
         return [
             ...$server->only([
-                'id', 'name', 'slug', 'hostname', 'fqdn', 'status', 'primary_ip', 'os', 'kernel', 'virtualization',
+                'id', 'name', 'slug', 'hostname', 'fqdn', 'status', 'primary_ip', 'primary_ipv6', 'os', 'kernel', 'virtualization',
                 'apache_version', 'apache_package_version', 'mysql_version', 'docker_version', 'agent_version', 'last_seen_at',
             ]),
             'slug_locked' => $server->isSlugLocked(),

@@ -973,6 +973,13 @@ components:
         primary_ip:
           type: string
           nullable: true
+        primary_ipv6:
+          type: string
+          nullable: true
+          example: 2001:db8::11
+          description: >-
+            IPv6 globale que le serveur utilise pour sortir (agent ≥ 0.10) ; null sans route IPv6 ou avec un agent plus
+            ancien. Les autres IPv6 sont dans `ips` (détail du serveur). Ansible se connecte toujours par l'IPv4 validée.
         os:
           type: string
           nullable: true

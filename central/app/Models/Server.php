@@ -28,7 +28,7 @@ class Server extends Model
     public const UPDATES_STALE_AFTER_HOURS = 24;
 
     protected $fillable = [
-        'name', 'hostname', 'fqdn', 'machine_id', 'primary_ip', 'os', 'kernel', 'virtualization',
+        'name', 'hostname', 'fqdn', 'machine_id', 'primary_ip', 'primary_ipv6', 'os', 'kernel', 'virtualization',
         'apache_version', 'mysql_version', 'docker_version', 'agent_version', 'status', 'last_seen_at',
         'last_source_ip', 'notes', 'ufw_status', 'ufw_logging', 'ufw_default_incoming',
         'ufw_default_outgoing', 'ufw_default_routed', 'slug', 'connect_address', 'connect_port',
@@ -47,6 +47,13 @@ class Server extends Model
 
     protected static function booted(): void
     {
+        // Sortable as a number: 0.10.0 after 0.9.1.
+        static::saving(function (Server $server) {
+            if ($server->isDirty('agent_version')) {
+                $server->agent_version_rank = self::versionRank($server->agent_version);
+            }
+        });
+
         static::updating(function (Server $server) {
             if ($server->isDirty('slug') && $server->getOriginal('slug_locked_at') !== null) {
                 throw new \LogicException('Le slug d’un serveur figé ne peut plus changer.');
@@ -195,6 +202,16 @@ class Server extends Model
     public function updates(): HasMany
     {
         return $this->hasMany(ServerUpdate::class);
+    }
+
+    /** « 0.10.0 » → 10000 (major·10⁶ + minor·10³ + patch); null when it is not x.y.z. */
+    public static function versionRank(?string $version): ?int
+    {
+        if ($version === null || ! preg_match('/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})/', $version, $m)) {
+            return null;
+        }
+
+        return (int) $m[1] * 1_000_000 + (int) $m[2] * 1_000 + (int) $m[3];
     }
 
     /** The pending apache2 upgrade, if any (one row per package and arch; apache2 is not multi-arch). */

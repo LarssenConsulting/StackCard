@@ -77,6 +77,8 @@ class IngestSnapshot
             'hostname' => $info['hostname'],
             'fqdn' => $info['fqdn'] ?? null,
             'primary_ip' => $info['primary_ip'] ?? null,
+            // Absent before agent 0.10: nothing is guessed from the interfaces.
+            'primary_ipv6' => $info['primary_ipv6'] ?? null,
             'os' => $info['os'] ?? null,
             'kernel' => $info['kernel'] ?? null,
             'virtualization' => $info['virtualization'] ?? null,

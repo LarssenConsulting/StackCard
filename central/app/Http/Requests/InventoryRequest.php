@@ -85,6 +85,8 @@ class InventoryRequest extends FormRequest
             'server.fqdn' => $name,
             'server.machine_id' => ['nullable', 'string', 'max:64'],
             'server.primary_ip' => ['nullable', 'ip'],
+            // Agent 0.10; absent from older agents.
+            'server.primary_ipv6' => ['nullable', 'ipv6'],
             'server.os' => $name,
             'server.kernel' => $name,
             'server.virtualization' => ['nullable', 'string', 'max:64'],

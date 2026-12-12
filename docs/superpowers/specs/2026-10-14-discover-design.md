@@ -63,7 +63,7 @@ discover-agent (Python stdlib, root)  --HTTPS-->  Laravel + Filament + MySQL
 
 ### 4.4 Collecteurs
 
-**Serveur** : `hostname`, `fqdn`, `machine_id` (`/etc/machine-id`), `primary_ip` (source de `ip -j route get 1.1.1.1`), interfaces et IP (`ip -j addr`, sans `lo`), `os` (`/etc/os-release` PRETTY_NAME), `kernel`, `virtualization` (`systemd-detect-virt`), `agent_version`.
+**Serveur** : `hostname`, `fqdn`, `machine_id` (`/etc/machine-id`), `primary_ip` (source de `ip -j route get 1.1.1.1`), `primary_ipv6` (agent ≥ 0.10 : source globale de `ip -j -6 route get 2001:4860:4860::8888`, `null` sans route IPv6), interfaces et IP (`ip -j addr`, sans `lo`), `os` (`/etc/os-release` PRETTY_NAME), `kernel`, `virtualization` (`systemd-detect-virt`), `agent_version`.
 
 **Apache** :
 - Vhosts actifs via `apache2ctl -S` (fichier:ligne de chaque vhost).
