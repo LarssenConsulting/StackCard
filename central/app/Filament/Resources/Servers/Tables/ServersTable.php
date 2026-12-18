@@ -20,7 +20,9 @@ use App\Support\PhpVersions;
 use App\Support\SshStatus;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
+use Filament\Support\Enums\IconPosition;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Enums\RecordActionsPosition;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -108,6 +110,8 @@ class ServersTable
                     }),
                 TextColumn::make('ssh_version')
                     ->action(PackageHistoryAction::make('openssh'))
+                    ->icon('heroicon-m-clock')
+                    ->iconPosition(IconPosition::After)
                     ->label('OpenSSH')
                     ->badge()
                     ->placeholder('—')
@@ -124,6 +128,8 @@ class ServersTable
                     }),
                 TextColumn::make('php')
                     ->action(PackageHistoryAction::make('php'))
+                    ->icon('heroicon-m-clock')
+                    ->iconPosition(IconPosition::After)
                     ->label('PHP')
                     // By the oldest installed branch (8.1 before 8.3): the one that ends its support first.
                     ->sortable(query: fn (Builder $query, string $direction) => $query->orderBy(
@@ -141,6 +147,8 @@ class ServersTable
                 TextColumn::make('os')->label('Système')->toggleable()->sortable()->placeholder('—'),
                 TextColumn::make('apache')
                     ->action(PackageHistoryAction::make('apache'))
+                    ->icon('heroicon-m-clock')
+                    ->iconPosition(IconPosition::After)
                     ->label('Apache')
                     // The package version tells whether Ubuntu's patches are in; `apache2 -v` alone does not.
                     ->state(fn (Server $record) => $record->apache_package_version ?: $record->apache_version)
@@ -215,12 +223,15 @@ class ServersTable
                     ->toggle()
                     ->query(fn (Builder $query) => $query->where('reboot_required', true)),
             ])
+            // First: the table is wider than most screens, actions after the columns end up out of sight.
+            ->recordActionsPosition(RecordActionsPosition::BeforeColumns)
             ->recordActions([
                 PackageHistoryAction::make()->iconButton()->tooltip('Historique des paquets'),
-                ViewAction::make(),
-                EditAction::make(),
-                GenerateEnrollmentTokenAction::make()->label('Jeton d’enrôlement'),
-                ApproveIpAction::make(),
+                // Icons with a tooltip: in front of the name, labels would push the columns away.
+                ViewAction::make()->iconButton()->tooltip('Afficher'),
+                EditAction::make()->iconButton()->tooltip('Modifier'),
+                GenerateEnrollmentTokenAction::make()->iconButton()->tooltip('Jeton d’enrôlement'),
+                ApproveIpAction::make()->iconButton()->tooltip('Valider la nouvelle IP'),
             ])
             ->toolbarActions([
                 TagServersBulkAction::attach(),

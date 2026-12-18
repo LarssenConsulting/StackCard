@@ -333,3 +333,16 @@ it('exports the changes of the chosen components only', function () {
     expect(collect(PackageHistory::rows(['components' => ['apache', 'openssh'], 'columns' => ['package']]))->pluck('package')->sort()->values()->all())
         ->toBe(['apache2-bin', 'openssh-server']);
 });
+
+it('shows a history icon in the Apache, PHP and OpenSSH cells of the list, and the row actions first', function () {
+    $this->actingAs(plainUser(), 'web');
+    $server = componentFleet();
+    $server->forceFill(['apache_version' => '2.4.58', 'ssh_version' => '9.6p1'])->save();
+
+    $component = Livewire::test(ListServers::class);
+    foreach (['apache', 'php', 'ssh_version'] as $column) {
+        $component->assertTableColumnExists($column, fn (\Filament\Tables\Columns\TextColumn $c) => $c->getIcon('x') === 'heroicon-m-clock');
+    }
+    expect($component->instance()->getTable()->getRecordActionsPosition())
+        ->toBe(\Filament\Tables\Enums\RecordActionsPosition::BeforeColumns);
+});

@@ -112,10 +112,10 @@
         même quand les anciens inventaires sont purgés.
     </p>
     <ul>
-        <li>Bouton « Historique » en tête de fiche, et icône d’horloge sur chaque ligne de la liste des serveurs : une fenêtre
+        <li>Bouton « Historique » en tête de fiche, et icône d’horloge au début de chaque ligne de la liste des serveurs (avec les icônes Afficher, Modifier, jeton, IP) : une fenêtre
             avec les changements du serveur, du plus récent au plus ancien, recherche par paquet, filtres par type et sécurité.</li>
         <li>Historique d’un élément : sur la fiche, l’icône d’horloge à droite de Noyau, Apache, MySQL / MariaDB, Docker,
-            OpenSSH, PHP et Pare-feu ; dans la liste, un clic sur la valeur des colonnes Apache, PHP et OpenSSH. La fenêtre ne
+            OpenSSH, PHP et Pare-feu ; dans la liste, l’icône d’horloge des colonnes Apache, PHP et OpenSSH (un clic sur la valeur). La fenêtre ne
             montre alors que les paquets de cet élément (par exemple <code>apache2</code> et <code>apache2-*</code>).</li>
         <li>Page « Export historique » : choix des serveurs (ou de tags), de la période, des types de changement, d’un nom de
             paquet ou d’éléments (Apache, PHP…), des mises à jour de sécurité seules et des colonnes à extraire ; fichier CSV (séparateur « ; ») qui s’ouvre dans
