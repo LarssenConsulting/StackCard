@@ -35,7 +35,7 @@ Tout est côté central : l'agent ≥ 0.5 envoie déjà ce qu'il faut. Aucune no
 
 ## Écrans
 
-- Liste des serveurs : colonne « PHP » (un badge par branche, couleur du statut), filtres « PHP obsolète » et
+- Liste des serveurs : colonne « PHP » (un badge par branche avec la version complète du paquet, couleur du statut ou de la mise à jour en attente), filtres « PHP obsolète » et
   « PHP : fin de support < 6 mois ».
 - Fiche : « PHP » dans le bloc « Système », onglet « PHP » (branche, version exacte, version du paquet, types et état,
   provenance, fin de support et sa base).

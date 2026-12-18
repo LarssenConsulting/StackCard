@@ -116,6 +116,12 @@ final class PhpVersions
         return $rows;
     }
 
+    /** Branch of a package that carries PHP itself (php8.3-fpm → 8.3); null for an extension or anything else. */
+    public static function branchOf(string $package): ?string
+    {
+        return preg_match(self::PACKAGE, $package, $m, PREG_UNMATCHED_AS_NULL) ? $m['php'] ?? $m['mod'] ?? $m['embed'] : null;
+    }
+
     /** `eol`, `ending`, `supported` or `unknown`, as of today. */
     public static function status(?CarbonInterface $until): string
     {

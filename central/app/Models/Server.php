@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\PhpVersions;
 use App\Support\ServerSlug;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -218,6 +219,28 @@ class Server extends Model
     public function apacheUpdate(): HasOne
     {
         return $this->hasOne(ServerUpdate::class)->where('package', 'apache2');
+    }
+
+    /** Pending upgrades of PHP packages, extensions included: phpUpdateFor() keeps those of PHP itself. */
+    public function phpUpdates(): HasMany
+    {
+        return $this->hasMany(ServerUpdate::class)->where(fn (Builder $query) => $query
+            ->where('package', 'like', 'php%')
+            ->orWhere('package', 'like', 'libapache2-mod-php%')
+            ->orWhere('package', 'like', 'libphp%'));
+    }
+
+    /**
+     * The pending upgrade of an installed PHP branch, a security one first. The APT rows can be older than the
+     * packages section (apt_updates in error): an upgrade already installed is not offered again.
+     */
+    public function phpUpdateFor(ServerPhpVersion $php): ?ServerUpdate
+    {
+        return $this->phpUpdates
+            ->filter(fn (ServerUpdate $update) => PhpVersions::branchOf($update->package) === $php->branch
+                && $update->candidate_version !== $php->package_version)
+            ->sortBy([['security', 'desc'], ['id', 'asc']])
+            ->first();
     }
 
     /** Tags put by an admin; each one is the Ansible group `tag_<slug>`. */

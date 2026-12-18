@@ -30,7 +30,7 @@ class ServersTable
     public static function configure(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => $query->with(['phpVersions', 'tags', 'apacheUpdate']))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['phpVersions', 'phpUpdates', 'tags', 'apacheUpdate']))
             // The manual order (admins, the same for everyone); a header sort is only temporary.
             ->defaultSort('sort_order')
             ->reorderable('sort_order', fn () => auth()->user()?->isAdmin() === true)
@@ -128,9 +128,11 @@ class ServersTable
                         $direction,
                     ))
                     ->badge()
-                    ->state(fn (Server $record) => $record->phpVersions->sortBy('id')->pluck('branch')->all())
-                    ->color(fn (string $state, Server $record) => PhpVersions::STATUSES[
-                        $record->phpVersions->firstWhere('branch', $state)?->supportStatus() ?? 'unknown']['color'])
+                    ->listWithLineBreaks()
+                    // The package version, as for Apache.
+                    ->state(fn (Server $record) => $record->phpVersions->sortBy('id')->map->displayVersion()->values()->all())
+                    ->color(fn (string $state, Server $record) => self::phpColor($record,
+                        $record->phpVersions->first(fn (ServerPhpVersion $row) => $row->displayVersion() === $state)))
                     ->tooltip(fn (Server $record) => self::phpTooltip($record))
                     ->placeholder('—'),
                 TextColumn::make('os')->label('Système')->toggleable()->sortable()->placeholder('—'),
@@ -245,16 +247,37 @@ class ServersTable
             : "Mise à jour disponible : {$update->candidate_version}".($update->security ? ' (sécurité)' : '');
     }
 
-    /** « 8.1 : obsolète (php.net, 31/12/2025) · 8.3 : supportée … », one part per branch. */
+    /**
+     * The worst of the branch's support (red once over, orange when near) and of its pending upgrade (red for a
+     * security one, orange for any other); the tooltip tells which.
+     */
+    public static function phpColor(Server $server, ?ServerPhpVersion $php): string
+    {
+        $support = PhpVersions::STATUSES[$php?->supportStatus() ?? 'unknown']['color'];
+        $update = $php === null ? null : $server->phpUpdateFor($php);
+
+        return match (true) {
+            $support === 'danger', $update?->security === true => 'danger',
+            $update !== null => 'warning',
+            default => $support,
+        };
+    }
+
+    /** « 8.1 : obsolète, terminé le … · 8.3 : supportée, …, mise à jour disponible : … », one part per branch. */
     public static function phpTooltip(Server $server): ?string
     {
         if ($server->phpVersions->isEmpty()) {
             return 'Aucune version de PHP connue (pas de paquet PHP, ou agent antérieur à 0.5)';
         }
 
-        return $server->phpVersions->sortBy('id')->map(fn ($row) => $row->branch.' : '
-            .PhpVersions::STATUSES[$row->supportStatus()]['label'].', '
-            .PhpRelationManager::supportText($row))->implode(' · ');
+        return $server->phpVersions->sortBy('id')->map(function (ServerPhpVersion $row) use ($server) {
+            $update = $server->phpUpdateFor($row);
+
+            return $row->branch.' : '
+                .PhpVersions::STATUSES[$row->supportStatus()]['label'].', '
+                .PhpRelationManager::supportText($row)
+                .($update === null ? '' : ", mise à jour disponible : {$update->candidate_version}".($update->security ? ' (sécurité)' : ''));
+        })->implode(' · ');
     }
 
     /**

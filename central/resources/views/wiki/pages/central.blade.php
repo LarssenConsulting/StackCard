@@ -35,7 +35,7 @@
         <dt>Mises à jour</dt>
         <dd>Le nombre de mises à jour APT en attente, avec « redémarrage requis » si besoin (voir <a href="#mises-a-jour">Fraîcheur des mises à jour</a>). Le survol donne l’âge du cache APT.</dd>
         <dt>PHP</dt>
-        <dd>Un badge par branche de PHP installée : <span class="badge ok">vert</span> corrigée, <span class="badge warn">orange</span> fin de support dans moins de 6 mois, <span class="badge danger">rouge</span> plus corrigée, gris si la date est inconnue. Le survol donne les dates.</dd>
+        <dd>Un badge par branche de PHP installée, avec la version complète du paquet (<code>8.4.1-2</code>) : <span class="badge ok">vert</span> corrigée, <span class="badge warn">orange</span> fin de support dans moins de 6 mois, <span class="badge danger">rouge</span> plus corrigée, gris si la date est inconnue. Une mise à jour de PHP en attente passe aussi le badge en orange, ou en rouge si c’est une mise à jour de sécurité. Le survol donne les dates et la version disponible.</dd>
         <dt>Agent</dt>
         <dd>La version de l’agent. En orange quand une version plus récente est publiée : un clic montre comment mettre à jour.</dd>
         <dt>État</dt>

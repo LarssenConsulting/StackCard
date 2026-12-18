@@ -3,6 +3,8 @@
 namespace App\Filament\Resources\Servers\Schemas;
 
 use App\Models\Server;
+use App\Models\ServerPhpVersion;
+use App\Models\ServerUpdate;
 use App\Support\AgentRelease;
 use App\Support\DisplaySettings;
 use App\Support\FirewallStatus;
@@ -85,9 +87,11 @@ class ServerInfolist
                         TextEntry::make('php')
                             ->label('PHP')
                             ->badge()
-                            ->state(fn (Server $record) => $record->phpVersions()->orderBy('id')->pluck('branch')->all())
+                            ->listWithLineBreaks()
+                            ->state(fn (Server $record) => $record->phpVersions->sortBy('id')->map(self::phpLabel(...))->values()->all())
                             ->color(fn (string $state, Server $record) => PhpVersions::STATUSES[
-                                $record->phpVersions()->where('branch', $state)->first()?->supportStatus() ?? 'unknown']['color'])
+                                $record->phpVersions->first(fn (ServerPhpVersion $row) => self::phpLabel($row) === $state)
+                                    ?->supportStatus() ?? 'unknown']['color'])
                             ->placeholder('—')
                             ->helperText(fn (Server $record) => self::phpHelp($record)),
                         TextEntry::make('firewall_engines')
@@ -125,10 +129,20 @@ class ServerInfolist
             ]);
     }
 
-    /** Worst support state of the installed branches, detailed in the « PHP » tab. */
+    /** « 8.3.6 (paquet 8.3.6-0ubuntu0.24.04.2) », as for Apache; the short version or the branch when that is all we know. */
+    private static function phpLabel(ServerPhpVersion $php): string
+    {
+        return match (true) {
+            blank($php->package_version) => $php->displayVersion(),
+            blank($php->php_version) => "{$php->branch} (paquet {$php->package_version})",
+            default => "{$php->php_version} (paquet {$php->package_version})",
+        };
+    }
+
+    /** Pending upgrades, then the worst support state of the installed branches, detailed in the « PHP » tab. */
     private static function phpHelp(Server $record): ?string
     {
-        $statuses = $record->phpVersions()->get()->map->supportStatus();
+        $statuses = $record->phpVersions->map->supportStatus();
         if ($statuses->isEmpty()) {
             return null;
         }
@@ -139,7 +153,12 @@ class ServerInfolist
             default => 'Toutes les branches sont corrigées',
         };
 
-        return $summary.' · Détail dans l’onglet « PHP »';
+        $updates = $record->phpVersions->sortBy('id')
+            ->map(fn (ServerPhpVersion $row) => $record->phpUpdateFor($row))
+            ->filter()
+            ->map(fn (ServerUpdate $update) => "Mise à jour disponible : {$update->candidate_version}".($update->security ? ' (sécurité)' : ''));
+
+        return $updates->push($summary, 'Détail dans l’onglet « PHP »')->implode(' · ');
     }
 
     /**

@@ -33,6 +33,12 @@ class ServerPhpVersion extends Model
         return PhpVersions::status($this->supported_until);
     }
 
+    /** The package version (it tells whether the distribution's patches are in), else the exact one, else the branch. */
+    public function displayVersion(): string
+    {
+        return $this->package_version ?: ($this->php_version ?: $this->branch);
+    }
+
     /** The fields the read API returns, one by one. */
     public function toApi(): array
     {
