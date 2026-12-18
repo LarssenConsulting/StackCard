@@ -84,6 +84,12 @@ class PackageHistoryExport extends Page
                             ->required()
                             ->validationMessages(['required' => 'Choisissez au moins un type de changement.']),
                         Grid::make(1)->schema([
+                            Select::make('components')
+                                ->label('Éléments')
+                                ->multiple()
+                                ->options(array_map(fn (array $component) => $component['label'], PackageHistory::COMPONENTS))
+                                ->placeholder('Tous les paquets')
+                                ->helperText('Apache, PHP, MySQL… : seulement les paquets de ces éléments.'),
                             TextInput::make('package')->label('Paquet contient')->placeholder('openssl, php8.3…')->maxLength(255),
                             Toggle::make('security_only')->label('Mises à jour de sécurité seulement'),
                         ]),

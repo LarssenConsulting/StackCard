@@ -35,8 +35,11 @@ l'historique depuis les états encore conservés, sans doublon : à lancer une f
 - Action « Historique » (`PackageHistoryAction`) : en tête de fiche et en icône sur chaque ligne de la liste ; fenêtre
   avec un tableau Filament (`App\Livewire\PackageHistoryTable`) : date, paquet et architecture, type, avant, après,
   sécurité ; recherche par paquet, filtres type et sécurité, du plus récent au plus ancien.
+- Historique d'un élément : icône d'horloge à droite des lignes Noyau, Apache, MySQL / MariaDB, Docker, OpenSSH, PHP et
+  Pare-feu de la fiche, et clic sur les colonnes Apache, PHP et OpenSSH de la liste ; même fenêtre, limitée aux paquets
+  de l'élément (`PackageHistory::COMPONENTS`, motifs sur le nom : `apache2`, `apache2-*`, `php-*`, `php*.*`…).
 - Page « Export historique » (`Pages\PackageHistoryExport`, tous les rôles, comme les autres vues en lecture) : serveurs,
-  tags, période (dates dans le fuseau d'affichage), types, nom de paquet contenu, sécurité seule, colonnes (serveur, slug,
+  tags, période (dates dans le fuseau d'affichage), éléments, types, nom de paquet contenu, sécurité seule, colonnes (serveur, slug,
   adresse, dates, paquet, architecture, type, versions, sécurité). CSV UTF-8 avec BOM, séparateur `;` ; une cellule qui
   commence par `=`, `+`, `-` ou `@` est préfixée d'une apostrophe (pas de formule dans un tableur).
 

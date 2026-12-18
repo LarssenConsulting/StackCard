@@ -4,6 +4,7 @@ namespace App\Livewire;
 
 use App\Models\PackageChange;
 use App\Support\DisplaySettings;
+use App\Support\PackageHistory;
 use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
@@ -29,14 +30,22 @@ class PackageHistoryTable extends Component implements HasActions, HasSchemas, H
     #[Locked]
     public int $serverId;
 
+    /** A key of PackageHistory::COMPONENTS, or null for every package. */
+    #[Locked]
+    public ?string $component = null;
+
     public function table(Table $table): Table
     {
         return $table
-            ->query(PackageChange::query()->where('server_id', $this->serverId))
+            ->query(PackageHistory::forComponents(
+                PackageChange::query()->where('server_id', $this->serverId),
+                $this->component === null ? [] : [$this->component],
+            ))
             ->defaultSort(fn (Builder $query) => $query->orderByDesc('detected_at')->orderBy('package')->orderBy('id'))
             ->paginated([25, 50, 100])
             ->defaultPaginationPageOption(25)
-            ->emptyStateHeading('Aucun changement de paquet enregistré')
+            ->emptyStateHeading(fn () => $this->component === null ? 'Aucun changement de paquet enregistré'
+                : 'Aucun changement enregistré pour '.PackageHistory::COMPONENTS[$this->component]['label'])
             ->emptyStateDescription('L’historique commence au deuxième inventaire contenant la liste des paquets (agent 0.5 ou plus récent).')
             ->emptyStateIcon('heroicon-o-clock')
             ->columns([

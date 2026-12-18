@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Servers\Schemas;
 
+use App\Filament\Resources\Servers\Actions\PackageHistoryAction;
 use App\Models\Server;
 use App\Models\ServerPhpVersion;
 use App\Models\ServerUpdate;
@@ -64,9 +65,11 @@ class ServerInfolist
                 Section::make('Système')
                     ->schema([
                         TextEntry::make('os')->label('Système')->placeholder('—'),
-                        TextEntry::make('kernel')->label('Noyau')->placeholder('—'),
+                        TextEntry::make('kernel')
+                            ->hintAction(PackageHistoryAction::make('kernel')->iconButton())->label('Noyau')->placeholder('—'),
                         TextEntry::make('virtualization')->label('Virtualisation')->placeholder('—'),
                         TextEntry::make('apache_version')
+                            ->hintAction(PackageHistoryAction::make('apache')->iconButton())
                             ->label('Apache')
                             ->placeholder('—')
                             // The Debian revision tells whether Ubuntu's patches are applied; 2.4.58 alone does not.
@@ -76,15 +79,19 @@ class ServerInfolist
                                 default => "{$record->apache_version} (paquet {$record->apache_package_version})",
                             })
                             ->helperText(fn (Server $record) => self::apacheUpdateHelp($record)),
-                        TextEntry::make('mysql_version')->label('MySQL / MariaDB')->placeholder('—'),
-                        TextEntry::make('docker_version')->label('Docker')->placeholder('—'),
+                        TextEntry::make('mysql_version')
+                            ->hintAction(PackageHistoryAction::make('mysql')->iconButton())->label('MySQL / MariaDB')->placeholder('—'),
+                        TextEntry::make('docker_version')
+                            ->hintAction(PackageHistoryAction::make('docker')->iconButton())->label('Docker')->placeholder('—'),
                         TextEntry::make('ssh_version')
+                            ->hintAction(PackageHistoryAction::make('openssh')->iconButton())
                             ->label('OpenSSH')
                             ->badge()
                             ->color(fn (Server $record) => SshStatus::pqBadge($record->ssh_pq_kex)['color'])
                             ->placeholder('—')
                             ->helperText(fn (Server $record) => self::sshHelp($record)),
                         TextEntry::make('php')
+                            ->hintAction(PackageHistoryAction::make('php')->iconButton())
                             ->label('PHP')
                             ->badge()
                             ->listWithLineBreaks()
@@ -95,6 +102,7 @@ class ServerInfolist
                             ->placeholder('—')
                             ->helperText(fn (Server $record) => self::phpHelp($record)),
                         TextEntry::make('firewall_engines')
+                            ->hintAction(PackageHistoryAction::make('firewall')->iconButton())
                             ->label('Pare-feu')
                             ->badge()
                             ->state(fn (Server $record) => FirewallStatus::badge($record->firewall_engines)['label'])

@@ -107,6 +107,7 @@ class ServersTable
                         true => 'Filtre le trafic entrant',
                     }),
                 TextColumn::make('ssh_version')
+                    ->action(PackageHistoryAction::make('openssh'))
                     ->label('OpenSSH')
                     ->badge()
                     ->placeholder('—')
@@ -122,6 +123,7 @@ class ServersTable
                         true => 'Offre un échange de clés hybride post-quantique',
                     }),
                 TextColumn::make('php')
+                    ->action(PackageHistoryAction::make('php'))
                     ->label('PHP')
                     // By the oldest installed branch (8.1 before 8.3): the one that ends its support first.
                     ->sortable(query: fn (Builder $query, string $direction) => $query->orderBy(
@@ -138,6 +140,7 @@ class ServersTable
                     ->placeholder('—'),
                 TextColumn::make('os')->label('Système')->toggleable()->sortable()->placeholder('—'),
                 TextColumn::make('apache')
+                    ->action(PackageHistoryAction::make('apache'))
                     ->label('Apache')
                     // The package version tells whether Ubuntu's patches are in; `apache2 -v` alone does not.
                     ->state(fn (Server $record) => $record->apache_package_version ?: $record->apache_version)

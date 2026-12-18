@@ -21,6 +21,32 @@ final class PackageHistory
 
     private const VERSION = '/\A[A-Za-z0-9.+~:-]{1,255}\z/';
 
+    /**
+     * The components shown on the server sheet and the packages that make them (SQL LIKE patterns on the
+     * package name). `php%.%` keeps the branch packages (php8.3-fpm) and leaves phpmyadmin out.
+     */
+    public const COMPONENTS = [
+        'kernel' => ['label' => 'Noyau', 'packages' => ['linux-%']],
+        'apache' => ['label' => 'Apache', 'packages' => ['apache2', 'apache2-%']],
+        'mysql' => ['label' => 'MySQL / MariaDB', 'packages' => ['mysql-%', 'mariadb-%', 'galera-%']],
+        'docker' => ['label' => 'Docker', 'packages' => ['docker%', 'containerd%', 'runc']],
+        'openssh' => ['label' => 'OpenSSH', 'packages' => ['openssh-%']],
+        'php' => ['label' => 'PHP', 'packages' => ['php-%', 'php%.%', 'libapache2-mod-php%', 'libphp%']],
+        'firewall' => ['label' => 'Pare-feu', 'packages' => ['ufw', 'nftables', 'iptables', 'fail2ban']],
+    ];
+
+    /** Restrict $query to the packages of the given components (unknown keys are ignored). */
+    public static function forComponents(Builder $query, array $components): Builder
+    {
+        $patterns = collect($components)->flatMap(fn ($key) => self::COMPONENTS[$key]['packages'] ?? [])->all();
+
+        return $patterns === [] ? $query : $query->where(function (Builder $q) use ($patterns) {
+            foreach ($patterns as $pattern) {
+                $q->orWhere('package', 'like', $pattern);
+            }
+        });
+    }
+
     /** Columns the export offers, in this order. */
     public const COLUMNS = [
         'server' => 'Serveur',
@@ -110,6 +136,7 @@ final class PackageHistory
 
     /**
      * The changes matching the export filters, newest first: `servers` and `tags` (ids; empty = every server),
+     * `components` (COMPONENTS keys; empty = every package),
      * `from` / `to` (Y-m-d, in the display timezone, both included), `changes`, `package` (part of the name),
      * `security_only`.
      */
@@ -128,6 +155,9 @@ final class PackageHistory
         }
         if (! empty($filters['to'])) {
             $query->where('detected_at', '<=', Carbon::parse($filters['to'], $timezone)->endOfDay()->utc());
+        }
+        if (! empty($filters['components'])) {
+            self::forComponents($query, (array) $filters['components']);
         }
         if (! empty($filters['changes'])) {
             $query->whereIn('change', $filters['changes']);

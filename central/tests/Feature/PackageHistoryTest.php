@@ -10,6 +10,7 @@ use App\Models\ServerSection;
 use App\Models\Tag;
 use App\Support\DebianVersion;
 use App\Support\PackageHistory;
+use Filament\Actions\Testing\TestAction;
 use Illuminate\Support\Carbon;
 use Livewire\Livewire;
 
@@ -267,4 +268,68 @@ it('requires at least one column to export', function () {
         ->fillForm(['columns' => []])
         ->call('export')
         ->assertHasFormErrors(['columns' => 'required']);
+});
+
+/** One change per component, plus phpmyadmin (not PHP itself). */
+function componentFleet(): Server
+{
+    [$server] = enrolledServer('web01', 'm7');
+    foreach (['apache2-bin', 'php8.3-fpm', 'php-common', 'phpmyadmin', 'mariadb-server', 'openssh-server', 'linux-image-6.8.0-50-generic', 'docker-ce', 'nftables'] as $i => $package) {
+        PackageChange::create(['server_id' => $server->id, 'package' => $package, 'arch' => 'amd64', 'change' => 'upgraded',
+            'from_version' => '1.0', 'to_version' => '1.1', 'detected_at' => Carbon::parse('2026-12-01')->addHours($i)]);
+    }
+
+    return $server;
+}
+
+it('narrows the history to the packages of one component', function (string $component, array $packages) {
+    componentFleet();
+
+    expect(PackageHistory::query(['components' => [$component]])->pluck('package')->sort()->values()->all())->toBe($packages);
+})->with([
+    ['apache', ['apache2-bin']],
+    ['php', ['php-common', 'php8.3-fpm']],
+    ['mysql', ['mariadb-server']],
+    ['openssh', ['openssh-server']],
+    ['kernel', ['linux-image-6.8.0-50-generic']],
+    ['docker', ['docker-ce']],
+    ['firewall', ['nftables']],
+]);
+
+it('opens the history of one component from its line on the server sheet', function () {
+    $this->actingAs(plainUser(), 'web');
+    $server = componentFleet();
+
+    Livewire::test(ViewServer::class, ['record' => $server->getRouteKey()])
+        ->mountAction(TestAction::make('history_apache')->schemaComponent('apache_version', 'infolist'))
+        ->assertMountedActionModalSee(['Historique Apache de web01', 'apache2-bin'])
+        ->assertMountedActionModalDontSee('openssh-server');
+
+    foreach (['kernel' => 'kernel', 'mysql' => 'mysql_version', 'docker' => 'docker_version', 'openssh' => 'ssh_version', 'php' => 'php', 'firewall' => 'firewall_engines'] as $component => $entry) {
+        Livewire::test(ViewServer::class, ['record' => $server->getRouteKey()])
+            ->mountAction(TestAction::make("history_{$component}")->schemaComponent($entry, 'infolist'))
+            ->assertActionMounted(TestAction::make("history_{$component}")->schemaComponent($entry, 'infolist'));
+    }
+});
+
+it('opens the history of a component from its column in the server list', function () {
+    $this->actingAs(plainUser(), 'web');
+    $server = componentFleet();
+
+    Livewire::test(PackageHistoryTable::class, ['serverId' => $server->id, 'component' => 'php'])
+        ->assertCanSeeTableRecords(PackageChange::whereIn('package', ['php8.3-fpm', 'php-common'])->get())
+        ->assertCanNotSeeTableRecords(PackageChange::whereIn('package', ['phpmyadmin', 'apache2-bin'])->get());
+
+    foreach (['apache' => 'Apache', 'php' => 'PHP', 'openssh' => 'OpenSSH'] as $component => $label) {
+        Livewire::test(ListServers::class)
+            ->mountTableAction("history_{$component}", $server)
+            ->assertMountedActionModalSee("Historique {$label} de web01");
+    }
+});
+
+it('exports the changes of the chosen components only', function () {
+    componentFleet();
+
+    expect(collect(PackageHistory::rows(['components' => ['apache', 'openssh'], 'columns' => ['package']]))->pluck('package')->sort()->values()->all())
+        ->toBe(['apache2-bin', 'openssh-server']);
 });
