@@ -6,6 +6,7 @@ use App\Actions\LinkDatabases;
 use App\Filament\Resources\Servers\Actions\ApproveIpAction;
 use App\Filament\Resources\Servers\Actions\ChangeSlugAction;
 use App\Filament\Resources\Servers\Actions\GenerateEnrollmentTokenAction;
+use App\Filament\Resources\Servers\Actions\PackageHistoryAction;
 use App\Filament\Resources\Servers\ServerResource;
 use App\Models\Server;
 use Filament\Actions\Action;
@@ -20,6 +21,7 @@ class ViewServer extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
+            PackageHistoryAction::make(),
             GenerateEnrollmentTokenAction::make(),
             ApproveIpAction::make(),
             ChangeSlugAction::make(),

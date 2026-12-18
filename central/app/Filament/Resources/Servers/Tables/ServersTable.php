@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Servers\Tables;
 
 use App\Filament\Resources\Servers\Actions\ApproveIpAction;
 use App\Filament\Resources\Servers\Actions\GenerateEnrollmentTokenAction;
+use App\Filament\Resources\Servers\Actions\PackageHistoryAction;
 use App\Filament\Resources\Servers\Actions\TagServersBulkAction;
 use App\Filament\Resources\Servers\Actions\UpgradeAgentAction;
 use App\Filament\Resources\Servers\RelationManagers\PhpRelationManager;
@@ -212,6 +213,7 @@ class ServersTable
                     ->query(fn (Builder $query) => $query->where('reboot_required', true)),
             ])
             ->recordActions([
+                PackageHistoryAction::make()->iconButton()->tooltip('Historique des paquets'),
                 ViewAction::make(),
                 EditAction::make(),
                 GenerateEnrollmentTokenAction::make()->label('Jeton d’enrôlement'),

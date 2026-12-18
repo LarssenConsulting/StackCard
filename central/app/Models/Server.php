@@ -243,6 +243,12 @@ class Server extends Model
             ->first();
     }
 
+    /** Packages installed, upgraded, downgraded or removed (App\Support\PackageHistory), kept without limit. */
+    public function packageChanges(): HasMany
+    {
+        return $this->hasMany(PackageChange::class);
+    }
+
     /** Tags put by an admin; each one is the Ansible group `tag_<slug>`. */
     public function tags(): BelongsToMany
     {

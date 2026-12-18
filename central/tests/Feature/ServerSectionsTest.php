@@ -215,7 +215,7 @@ it('rolls back sections with the snapshot', function () {
             throw new RuntimeException('boom');
         }
     };
-    expect(fn () => (new IngestSnapshot($failing))($server, $snapshot, '10.0.0.1'))->toThrow(RuntimeException::class);
+    expect(fn () => (new IngestSnapshot($failing, app(\App\Actions\RecordPackageChanges::class)))($server, $snapshot, '10.0.0.1'))->toThrow(RuntimeException::class);
 
     expect(ServerSection::count())->toBe(0)->and(Snapshot::count())->toBe(0);
 });

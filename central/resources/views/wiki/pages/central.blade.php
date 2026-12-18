@@ -64,7 +64,7 @@
         <div class="card b-central"><h3>Bases de données · Comptes MySQL</h3><p>Bases, tailles, comptes et droits (jamais les empreintes de mot de passe).</p></div>
         <div class="card b-central"><h3>État détaillé · Historique des envois</h3><p>Les sections, avec leur historique de changements, et les derniers inventaires reçus.</p></div>
     </div>
-    <p>Actions d’en-tête : « Générer un jeton d’enrôlement », « Valider la nouvelle IP », « Changer le slug » (selon le cas, admins), « Révoquer », « Modifier ».</p>
+    <p>Actions d’en-tête : « Historique » (voir <a href="#historique">Historique des paquets</a>), « Générer un jeton d’enrôlement », « Valider la nouvelle IP », « Changer le slug » (selon le cas, admins), « Révoquer », « Modifier ».</p>
 
     <h2 id="slug">Le slug</h2>
     <p>
@@ -102,6 +102,23 @@
         ailleurs, dans l’administration et dans l’API.
     </p>
 
+    <h2 id="historique">Historique des paquets</h2>
+    <p>
+        À chaque inventaire, le central compare la liste des paquets à la précédente et note ce qui a changé :
+        paquet installé, mis à jour, rétrogradé ou supprimé, avec les versions avant et après, la date à laquelle le
+        central l’a constaté (au plus une heure après l’installation) et la date d’installation donnée par dpkg.
+        Une mise à jour que le dernier rapport APT annonçait comme corrective de sécurité est marquée « sécurité ».
+        Le premier inventaire sert de point de départ : rien n’est noté avant lui. Cet historique est gardé sans limite de durée,
+        même quand les anciens inventaires sont purgés.
+    </p>
+    <ul>
+        <li>Bouton « Historique » en tête de fiche, et icône d’horloge sur chaque ligne de la liste des serveurs : une fenêtre
+            avec les changements du serveur, du plus récent au plus ancien, recherche par paquet, filtres par type et sécurité.</li>
+        <li>Page « Export historique » : choix des serveurs (ou de tags), de la période, des types de changement, d’un nom de
+            paquet, des mises à jour de sécurité seules et des colonnes à extraire ; fichier CSV (séparateur « ; ») qui s’ouvre dans
+            Excel ou LibreOffice.</li>
+    </ul>
+
     <h2 id="mises-a-jour">Fraîcheur des mises à jour</h2>
     <p>
         Un chiffre de mises à jour n’a de sens que si le cache APT du serveur est récent. Chaque serveur a donc un état de
@@ -114,12 +131,14 @@
         <li>« redémarrage requis » est affiché sous le badge, indépendamment de l’état.</li>
     </ul>
 
-    <h2 id="pages">Domaines, Mises à jour, Commandes</h2>
+    <h2 id="pages">Domaines, Mises à jour, Export historique, Commandes</h2>
     <dl class="defs">
         <dt>Domaines</dt>
         <dd>Chaque <code>ServerName</code> et alias des sites Apache de la flotte, un par ligne : serveur(s), ports, HTTPS, expiration du certificat, type, technologies. Lecture seule, tous les rôles.</dd>
         <dt>Mises à jour</dt>
         <dd>La vue flotte : une ligne par paquet et version disponible, avec les versions installées, la sécurité et les serveurs concernés (liens vers leurs fiches). Filtre sécurité, recherche par paquet. Aucun bouton d’action : StackCard n’applique rien.</dd>
+        <dt>Export historique</dt>
+        <dd>L’export CSV de l’<a href="#historique">historique des paquets</a>, pour les serveurs, la période et les colonnes choisis. Tous les rôles.</dd>
         <dt>Commandes</dt>
         <dd>Les commandes de l’agent prêtes à copier (installer, mettre à jour, lancer, vérifier, désinstaller), avec l’adresse de ce central ; les jetons restent des espaces réservés. Les admins y trouvent aussi la maintenance du central.</dd>
     </dl>

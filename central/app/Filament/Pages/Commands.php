@@ -84,6 +84,7 @@ class Commands extends Page
                     ['Relire le .env après une modification', 'php artisan config:clear && php artisan optimize'],
                     ['Créer un compte (admin si c’est le premier)', 'php artisan make:filament-user'],
                     ['Purger les anciens inventaires (planifié chaque jour à 03:00)', 'php artisan discover:prune-snapshots'],
+                    ['Reconstruire l’historique des paquets depuis les inventaires conservés (une fois après la mise à jour du central ; sans doublon)', 'php artisan discover:backfill-package-changes'],
                     ['Relire la dernière version publiée de l’agent', 'php artisan cache:forget discover.agent_latest_version'],
                 ],
             ];

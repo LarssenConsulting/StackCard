@@ -29,7 +29,7 @@ class IngestSnapshot
 
     private const DEADLOCK_ATTEMPTS = 5;
 
-    public function __construct(private LinkDatabases $linkDatabases) {}
+    public function __construct(private LinkDatabases $linkDatabases, private RecordPackageChanges $recordPackageChanges) {}
 
     public function __invoke(Server $server, array $snapshot, ?string $sourceIp): Snapshot
     {
@@ -152,7 +152,7 @@ class IngestSnapshot
                 continue;
             }
 
-            $server->sections()->create([
+            $created = $server->sections()->create([
                 'section' => $name,
                 'collected_at' => $collectedAt,
                 'sha256' => $sha256,
@@ -162,6 +162,10 @@ class IngestSnapshot
                 'first_seen_at' => now(),
                 'last_seen_at' => now(),
             ]);
+            // Before apt_updates is stored (NAMES order): the APT report of the previous run tells which were security fixes.
+            if ($name === 'packages') {
+                ($this->recordPackageChanges)($created);
+            }
         }
     }
 
