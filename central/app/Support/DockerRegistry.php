@@ -87,11 +87,14 @@ class DockerRegistry
     /**
      * Every GET: cURL's timeout bounds the whole transfer (10 s), and sizeGuard aborts it past MAX_BYTES, announced
      * or received, so neither a slow nor a huge answer can hold or fill the central. No streaming: a streamed body
-     * escapes the transfer timeout.
+     * escapes the transfer timeout. No decompression either: the guard counts bytes on the wire, and a 4 MiB gzip
+     * could inflate to gigabytes; an answer compressed anyway fails as unreadable JSON.
      */
     private function client(): PendingRequest
     {
-        return Http::timeout(self::TIMEOUT)->withoutRedirecting()->withOptions(['progress' => self::sizeGuard()]);
+        return Http::timeout(self::TIMEOUT)->withoutRedirecting()
+            ->withHeaders(['Accept-Encoding' => 'identity'])
+            ->withOptions(['progress' => self::sizeGuard(), 'decode_content' => false]);
     }
 
     /** Guzzle `progress` callback: throwing aborts the transfer. */
