@@ -137,14 +137,14 @@ it('checks every referenced image of a public registry once, and never contacts 
     $this->artisan('discover:check-docker-images')->assertSuccessful();
     $this->artisan('discover:check-docker-images')->assertSuccessful(); // fresh: not asked again
 
-    Http::assertSentCount(1);
+    Http::assertSentCount(2); // the HEAD, then one try at the details of the newer image (nginx is behind)
     Http::assertNotSent(fn (Request $request) => str_contains($request->url(), 'registry.internal'));
     expect(DockerImageCheck::query()->pluck('remote_digest', 'reference')->all())
         ->toBe(['docker.io/library/nginx:1.27' => NEW_DIGEST]);
 
     $this->travel(7)->hours();
     $this->artisan('discover:check-docker-images')->assertSuccessful();
-    Http::assertSentCount(2);
+    Http::assertSentCount(3); // the HEAD only: the details of this digest were already asked for
 });
 
 it('records a registry error, keeps the last digest, and forgets images no container uses', function () {
@@ -223,3 +223,113 @@ it('refuses a token realm with credentials, another port, or a host that resolve
     'does not resolve' => ['https://token.example.com/token', []],
     'IP literal' => ['https://10.0.0.1/token', ['10.0.0.1']],
 ]);
+
+it('gives a short reason for an unknown status, and tells a container waiting for its next inventory apart', function () {
+    [$server] = enrolledServer();
+    $make = fn (string $name, array $fields) => $server->dockerContainers()->create([
+        'container_id' => substr(md5($name), 0, 12), 'name' => $name, 'state' => 'running', 'ports' => [], ...$fields,
+    ]);
+    $short = fn (DockerContainer $c) => $c->fresh()->imageStatus()['short'];
+
+    expect($short($make('waiting', ['image' => 'nginx:1.27'])))->toBe('en attente du prochain inventaire')
+        ->and($short($make('pinned', ['image' => 'nginx@sha256:'.str_repeat('a', 64)])))->toBe('épinglée par empreinte')
+        ->and($short($make('local', ['image' => 'myapp:dev', 'image_reference' => 'docker.io/library/myapp:dev'])))->toBe('image sans empreinte de registre')
+        ->and($short($make('private', ['image' => 'registry.internal:5000/app:1', 'image_reference' => 'registry.internal:5000/app:1', 'image_digest' => OLD_DIGEST])))->toBe('registre non interrogé')
+        ->and($short($make('unchecked', ['image' => 'nginx:1.28', 'image_reference' => 'docker.io/library/nginx:1.28', 'image_digest' => OLD_DIGEST])))->toBe('pas encore vérifiée');
+
+    app('auth')->forgetGuards();
+    $this->actingAs(plainUser(), 'web');
+    Livewire::test(DockerContainersRelationManager::class, ['ownerRecord' => $server, 'pageClass' => ViewServer::class])
+        ->assertSee('en attente du prochain inventaire');
+});
+
+const AMD64_DIGEST = 'sha256:3333333333333333333333333333333333333333333333333333333333333333';
+const CONFIG_DIGEST = 'sha256:4444444444444444444444444444444444444444444444444444444444444444';
+
+/** Registry answers for the new image of ghcr.io/org/app:latest: an index, the amd64 manifest, its config. */
+function fakeNewImage(array $configResponse = []): void
+{
+    Http::fake([
+        'ghcr.io/v2/org/app/manifests/latest' => Http::response('', 200, ['Docker-Content-Digest' => NEW_DIGEST]),
+        'ghcr.io/v2/org/app/manifests/'.NEW_DIGEST => Http::response([
+            'mediaType' => 'application/vnd.oci.image.index.v1+json',
+            'manifests' => [
+                ['digest' => 'sha256:'.str_repeat('9', 64), 'platform' => ['os' => 'linux', 'architecture' => 'arm64']],
+                ['digest' => AMD64_DIGEST, 'platform' => ['os' => 'linux', 'architecture' => 'amd64']],
+            ],
+        ]),
+        'ghcr.io/v2/org/app/manifests/'.AMD64_DIGEST => Http::response([
+            'mediaType' => 'application/vnd.oci.image.manifest.v1+json',
+            'config' => ['digest' => CONFIG_DIGEST],
+        ]),
+        'ghcr.io/v2/org/app/blobs/'.CONFIG_DIGEST => $configResponse
+            ? Http::response(...$configResponse)
+            : Http::response(['created' => '2026-12-15T09:30:00Z', 'config' => ['Labels' => ['org.opencontainers.image.version' => '1.6.0']]]),
+        'cdn.example.com/*' => Http::response(['created' => '2026-12-15T09:30:00Z', 'config' => ['Labels' => ['org.opencontainers.image.version' => '1.6.0']]]),
+    ]);
+}
+
+it('reads the version and creation date of an image on the registry, following the blob redirect', function () {
+    fakeNewImage(['', 307, ['Location' => 'https://cdn.example.com/blob/config']]);
+
+    expect(app(DockerRegistry::class)->details(DockerImageReference::parse('ghcr.io/org/app:latest'), NEW_DIGEST))
+        ->toBe(['version' => '1.6.0', 'created_at' => '2026-12-15T09:30:00Z']);
+});
+
+it('refuses a blob redirect to a private address', function () {
+    app()->instance(DockerRegistry::class, new DockerRegistry(fn (string $host) => $host === 'cdn.example.com' ? ['10.1.2.3'] : ['203.0.113.10']));
+    fakeNewImage(['', 307, ['Location' => 'https://cdn.example.com/blob/config']]);
+
+    expect(fn () => app(DockerRegistry::class)->details(DockerImageReference::parse('ghcr.io/org/app:latest'), NEW_DIGEST))
+        ->toThrow(RuntimeException::class);
+    Http::assertNotSent(fn (Request $request) => str_contains($request->url(), 'cdn.example.com'));
+});
+
+it('fetches the details of a newer image once, only for an image a container is behind on', function () {
+    [$server, $token] = enrolledServer();
+    postDocker($this, $token, dockerSnapshot('ghcr.io/org/app:latest', OLD_DIGEST));
+    fakeNewImage();
+
+    $this->artisan('discover:check-docker-images')->assertSuccessful();
+    $this->artisan('discover:check-docker-images', ['--force' => true])->assertSuccessful();
+
+    $check = DockerImageCheck::sole();
+    expect($check->remote_version)->toBe('1.6.0')
+        ->and($check->remote_created_at->toIso8601String())->toBe('2026-12-15T09:30:00+00:00')
+        ->and($check->details_digest)->toBe(NEW_DIGEST);
+    Http::assertSentCount(5); // 2 HEAD, then index, manifest and config once
+});
+
+it('does not fetch details when the container already runs the latest image', function () {
+    [$server, $token] = enrolledServer();
+    postDocker($this, $token, dockerSnapshot('ghcr.io/org/app:latest', NEW_DIGEST));
+    fakeNewImage();
+
+    $this->artisan('discover:check-docker-images')->assertSuccessful();
+
+    Http::assertSentCount(1);
+    expect(DockerImageCheck::sole()->remote_version)->toBeNull();
+});
+
+it('stores when the running image was created, from the images of the docker section', function () {
+    [$server, $token] = enrolledServer();
+    $snapshot = dockerSnapshot('ghcr.io/org/app:latest', OLD_DIGEST);
+    $snapshot['sections']['docker']['data']['images'][0]['created'] = '2026-11-02T08:00:00Z';
+    postDocker($this, $token, $snapshot);
+
+    expect(DockerContainer::sole()->image_created_at->toIso8601String())->toBe('2026-11-02T08:00:00+00:00');
+});
+
+it('shows the running image and the one available side by side on the Docker tab', function () {
+    [$server, $token] = enrolledServer();
+    $snapshot = dockerSnapshot('ghcr.io/org/app:latest', OLD_DIGEST);
+    $snapshot['docker']['containers'][0]['image_version'] = '1.5.9';
+    postDocker($this, $token, $snapshot);
+    DockerImageCheck::create(['reference' => 'ghcr.io/org/app:latest', 'remote_digest' => NEW_DIGEST, 'checked_at' => now(),
+        'remote_version' => '1.6.0', 'remote_created_at' => '2026-12-15 09:30:00', 'details_digest' => NEW_DIGEST]);
+    app('auth')->forgetGuards();
+    $this->actingAs(plainUser(), 'web');
+
+    Livewire::test(DockerContainersRelationManager::class, ['ownerRecord' => $server, 'pageClass' => ViewServer::class])
+        ->assertSee(['En cours', 'Disponible', '1.5.9', '1.6.0', 'sha256:11111111', '15/12/2026']);
+});

@@ -49,11 +49,37 @@ class CheckDockerImages extends Command
                 $check->error = mb_substr($e->getMessage(), 0, 255);
             }
             $check->checked_at = now();
+            $this->readDetails($registry, $image, $check);
             $check->save();
             $checked++;
         }
         $this->info("{$checked} image(s) vérifiée(s).");
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Version and date of the newer image, once per new digest and only when a container is behind on it: these
+     * GET requests count against Docker Hub's pull limit. A failure is not retried before the next new digest.
+     */
+    private function readDetails(DockerRegistry $registry, DockerImageReference $image, DockerImageCheck $check): void
+    {
+        if ($check->remote_digest === null || $check->details_digest === $check->remote_digest) {
+            return;
+        }
+        $behind = DockerContainer::query()->where('image_reference', $check->reference)
+            ->whereNotNull('image_digest')->where('image_digest', '!=', $check->remote_digest)
+            ->whereHas('server', fn (Builder $query) => $query->where('status', '!=', Server::STATUS_REVOKED))
+            ->exists();
+        if (! $behind) {
+            return;
+        }
+        try {
+            $details = $registry->details($image, $check->remote_digest);
+            $check->fill(['remote_version' => $details['version'], 'remote_created_at' => $details['created_at']]);
+        } catch (Throwable $e) {
+            $check->fill(['remote_version' => null, 'remote_created_at' => null]);
+        }
+        $check->details_digest = $check->remote_digest;
     }
 }

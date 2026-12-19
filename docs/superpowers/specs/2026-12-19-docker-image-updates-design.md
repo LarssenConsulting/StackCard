@@ -34,12 +34,24 @@ sont interrogés (docker.io, ghcr.io, quay.io, lscr.io, registry.gitlab.com, gcr
 public.ecr.aws, docker.elastic.co, codeberg.org) : un agent compromis ne peut pas faire appeler au central une
 adresse interne. Un nom que Docker refuserait est écarté avant toute requête.
 
+## Versions lisibles
+
+Une empreinte ne dit rien à un humain. Pour l'image en cours, la version vient du libellé
+`org.opencontainers.image.version` que l'agent envoie déjà, et la date de construction de la section `docker`
+(`images[].created`). Pour l'image disponible, le central lit sa configuration sur le registre (index, manifeste
+linux/amd64, configuration) : version et date. Docker Hub compte ces lectures comme des téléchargements, avec une
+limite basse en anonyme : elles ne sont faites que pour un tag sur lequel un conteneur est en retard, et une seule
+fois par nouvelle empreinte (`details_digest`), même en cas d'échec. Les redirections vers le CDN des blobs sont
+suivies à la main (3 au plus), chacune vers une adresse publique en HTTPS, sans le jeton du registre.
+
 ## Affichage
 
-- Onglet « Conteneurs Docker », colonne « Mise à jour » : « À jour », « Obsolète » (une image plus récente
-  existe sur le registre), « À recréer » (elle est téléchargée, le conteneur tourne encore sur l'ancienne),
-  « Inconnue » (registre privé ou non listé, image construite sur le serveur, épinglée par empreinte, pas encore
-  vérifiée) ; le survol donne la raison et la date de vérification.
+- Onglet « Conteneurs Docker » : colonne « En cours » (version, sinon début de l'empreinte ; date de
+  construction) et colonne « Disponible » : « À jour », la version de la nouvelle image avec sa date et son
+  état (« Obsolète » : elle est sur le registre ; « À recréer » : elle est téléchargée, le conteneur tourne
+  encore sur l'ancienne), ou « Inconnue » avec la raison (en attente du prochain inventaire, registre non
+  interrogé, image sans empreinte de registre, épinglée par empreinte, pas encore vérifiée). Le survol donne
+  l'explication complète et la date de vérification.
 - Fiche : sous la ligne Docker, « N conteneur(s) sur une image dépassée ».
 - Liste des serveurs : filtre « Conteneurs Docker pas à jour ».
 

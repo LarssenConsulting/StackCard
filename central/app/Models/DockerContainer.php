@@ -22,7 +22,7 @@ class DockerContainer extends Model
     ];
 
     protected $fillable = [
-        'server_id', 'container_id', 'name', 'image', 'image_reference', 'image_digest', 'image_pulled_digest',
+        'server_id', 'container_id', 'name', 'image', 'image_reference', 'image_digest', 'image_pulled_digest', 'image_created_at',
         'image_version', 'state', 'ports',
         'compose_project', 'compose_service', 'compose_dir', 'restart_policy', 'started_at',
     ];
@@ -32,6 +32,7 @@ class DockerContainer extends Model
         return [
             'ports' => 'array',
             'started_at' => 'datetime',
+            'image_created_at' => 'datetime',
         ];
     }
 
@@ -84,7 +85,7 @@ class DockerContainer extends Model
      * `up_to_date`, `outdated` (the registry has a newer image for the tag), `recreate` (it was pulled, the
      * container still runs the old one) or `unknown`, with the reason in `detail`.
      *
-     * @return array{status: string, label: string, color: string, detail: string}
+     * @return array{status: string, label: string, color: string, short: ?string, detail: string}
      */
     public function imageStatus(): array
     {
@@ -93,21 +94,58 @@ class DockerContainer extends Model
         $checkedAt = $check?->checked_at ? ' (vérifiée le '.DisplaySettings::formatDateTime($check->checked_at, ' à ').')' : '';
         $error = $check?->error ? " · dernière vérification en erreur : {$check->error}" : '';
 
-        [$status, $detail] = match (true) {
-            $image === null => ['unknown', str_contains((string) $this->image, '@')
-                ? 'Image épinglée par empreinte : pas de tag à comparer.'
-                : 'Référence d’image non reconnue.'],
-            $this->image_digest === null => ['unknown', 'Pas d’empreinte de registre : image construite sur le serveur, ou agent antérieur à 0.5.'],
-            ! $image->isCheckable() => ['unknown', "Registre {$image->registry} non interrogé : seuls les registres publics connus le sont."],
-            $check?->remote_digest === null => ['unknown', 'Pas encore vérifiée auprès du registre.'.$error],
-            $check->remote_digest === $this->image_digest => ['up_to_date', "Dernière image du tag {$image->tag}{$checkedAt}.{$error}"],
-            $check->remote_digest === $this->image_pulled_digest => ['recreate',
+        [$status, $short, $detail] = match (true) {
+            $image === null && str_contains((string) $this->image, '@') => ['unknown', 'épinglée par empreinte',
+                'Image épinglée par empreinte : pas de tag à comparer.'],
+            // Stored before the central knew how to read it: the next inventory fills it in.
+            $image === null && DockerImageReference::parse($this->image) !== null => ['unknown', 'en attente du prochain inventaire',
+                'Le central n’a pas encore reçu d’inventaire de ce serveur depuis sa mise à jour (au plus une heure ; sudo discover-agent run pour l’envoyer tout de suite).'],
+            $image === null => ['unknown', 'référence non reconnue', 'Référence d’image non reconnue.'],
+            $this->image_digest === null => ['unknown', 'image sans empreinte de registre',
+                'Pas d’empreinte de registre : image construite sur le serveur, ou agent antérieur à 0.5.'],
+            ! $image->isCheckable() => ['unknown', 'registre non interrogé',
+                "Registre {$image->registry} non interrogé : seuls les registres publics connus le sont."],
+            $check?->remote_digest === null => ['unknown', $check?->error ? 'vérification en erreur' : 'pas encore vérifiée',
+                'Pas encore vérifiée auprès du registre (toutes les heures).'.$error],
+            $check->remote_digest === $this->image_digest => ['up_to_date', null, "Dernière image du tag {$image->tag}{$checkedAt}.{$error}"],
+            $check->remote_digest === $this->image_pulled_digest => ['recreate', 'nouvelle image téléchargée',
                 "La nouvelle image du tag {$image->tag} est téléchargée, mais le conteneur tourne encore sur l’ancienne "
                 ."(à recréer, par exemple docker compose up -d){$checkedAt}.{$error}"],
-            default => ['outdated', "Une image plus récente existe pour le tag {$image->tag} sur le registre{$checkedAt}.{$error}"],
+            default => ['outdated', "nouvelle image pour {$image->tag}",
+                "Une image plus récente existe pour le tag {$image->tag} sur le registre{$checkedAt}.{$error}"],
         };
 
-        return ['status' => $status, ...self::IMAGE_STATUSES[$status], 'detail' => $detail];
+        return ['status' => $status, ...self::IMAGE_STATUSES[$status], 'short' => $short, 'detail' => $detail];
+    }
+
+    /** sha256:1a2b3c4d: enough to tell two images apart at a glance. */
+    public static function shortDigest(?string $digest): ?string
+    {
+        return $digest === null ? null : substr($digest, 0, 15);
+    }
+
+    /**
+     * The « Disponible » cell: « À jour », the version of the newer image (else « nouvelle image »), or the status,
+     * with the build date, the start of its digest and the reason below.
+     *
+     * @return array{label: string, description: ?string}
+     */
+    public function availableImage(): array
+    {
+        $status = $this->imageStatus();
+        $check = $this->imageCheck;
+        if (! in_array($status['status'], ['outdated', 'recreate'], true)) {
+            return ['label' => $status['label'], 'description' => $status['short']];
+        }
+        $sameDetails = $check->details_digest === $check->remote_digest;
+        $date = $sameDetails && $check->remote_created_at
+            ? 'créée le '.$check->remote_created_at->setTimezone(DisplaySettings::timezone())->format(DisplaySettings::dateFormat())
+            : null;
+
+        return [
+            'label' => ($sameDetails ? $check->remote_version : null) ?? 'nouvelle image',
+            'description' => implode(' · ', array_filter([$status['label'], $date, self::shortDigest($check->remote_digest)])),
+        ];
     }
 
     public function server(): BelongsTo

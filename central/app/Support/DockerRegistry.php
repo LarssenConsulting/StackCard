@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
@@ -46,6 +47,74 @@ class DockerRegistry
         }
 
         return $digest;
+    }
+
+    /**
+     * Version label and build date of the image $digest names (an index: its linux/amd64 manifest), read from its
+     * config blob. Three GET requests, which Docker Hub counts as pulls: the caller asks once per new digest.
+     *
+     * @return array{version: ?string, created_at: ?string}
+     */
+    public function details(DockerImageReference $image, string $digest): array
+    {
+        $base = "https://{$image->apiHost()}/v2/{$image->repository}";
+        $token = null;
+        $manifest = $this->getJson("{$base}/manifests/{$digest}", $image, $token);
+        if (is_array($manifest['manifests'] ?? null)) {
+            $entries = array_values(array_filter($manifest['manifests'], 'is_array'));
+            $chosen = collect($entries)->first(fn (array $m) => ($m['platform']['os'] ?? null) === 'linux'
+                && ($m['platform']['architecture'] ?? null) === 'amd64') ?? ($entries[0] ?? []);
+            $platformDigest = DockerImageReference::digest($chosen['digest'] ?? null)
+                ?? throw new RuntimeException('Registre : index sans manifeste lisible');
+            $manifest = $this->getJson("{$base}/manifests/{$platformDigest}", $image, $token);
+        }
+        $configDigest = DockerImageReference::digest($manifest['config']['digest'] ?? null)
+            ?? throw new RuntimeException('Registre : manifeste sans configuration');
+        $config = $this->getJson("{$base}/blobs/{$configDigest}", $image, $token);
+
+        $version = $config['config']['Labels']['org.opencontainers.image.version'] ?? null;
+        $created = $config['created'] ?? null;
+        try {
+            $created = is_string($created) ? Carbon::parse($created)->utc()->format('Y-m-d\TH:i:s\Z') : null;
+        } catch (\Throwable) {
+            $created = null;
+        }
+
+        return [
+            'version' => is_string($version) && preg_match('/\A[A-Za-z0-9][A-Za-z0-9._+~-]{0,127}\z/', $version) ? $version : null,
+            'created_at' => $created,
+        ];
+    }
+
+    /**
+     * GET with the registry's token (asked for on the first 401), following at most 3 redirects by hand: blobs
+     * live on a CDN, and each hop must pass isPublicHttps. The token never leaves for another host.
+     */
+    private function getJson(string $url, DockerImageReference $image, ?string &$token): array
+    {
+        $request = fn (string $to, ?string $bearer) => ($bearer === null
+            ? Http::timeout(self::TIMEOUT)->withoutRedirecting()->withHeaders(['Accept' => self::ACCEPT])
+            : Http::timeout(self::TIMEOUT)->withoutRedirecting()->withHeaders(['Accept' => self::ACCEPT])->withToken($bearer))->get($to);
+        $response = $request($url, $token);
+        if ($response->status() === 401 && $token === null) {
+            $token = $this->token($response, $image);
+            $response = $request($url, $token);
+        }
+        for ($hop = 0; $response->redirect() && $hop < 3; $hop++) {
+            $location = (string) $response->header('Location');
+            if (str_starts_with($location, '/')) {
+                $location = 'https://'.parse_url($url, PHP_URL_HOST).$location;
+            }
+            if (! $this->isPublicHttps($location)) {
+                throw new RuntimeException('Registre : redirection refusée');
+            }
+            $response = $request($location, null);
+        }
+        if (! $response->successful() || ! is_array($json = json_decode($response->body(), true))) {
+            throw new RuntimeException("Registre : HTTP {$response->status()}");
+        }
+
+        return $json;
     }
 
     private function head(string $url, ?string $token): Response

@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Servers\RelationManagers;
 
 use App\Models\DockerContainer;
+use App\Support\DisplaySettings;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -36,11 +37,22 @@ class DockerContainersRelationManager extends RelationManager
                     ->label('Image')
                     ->description(fn (DockerContainer $record) => $record->image_version)
                     ->placeholder('—'),
-                TextColumn::make('image_status')
-                    ->label('Mise à jour')
+                TextColumn::make('running_image')
+                    ->label('En cours')
+                    ->fontFamily('mono')
+                    ->state(fn (DockerContainer $record) => $record->image_version ?: DockerContainer::shortDigest($record->image_digest))
+                    ->description(fn (DockerContainer $record) => implode(' · ', array_filter([
+                        $record->image_created_at ? 'créée le '.$record->image_created_at->setTimezone(DisplaySettings::timezone())->format(DisplaySettings::dateFormat()) : null,
+                        $record->image_version ? DockerContainer::shortDigest($record->image_digest) : null,
+                    ])) ?: null)
+                    ->tooltip(fn (DockerContainer $record) => $record->image_digest)
+                    ->placeholder('—'),
+                TextColumn::make('available_image')
+                    ->label('Disponible')
                     ->badge()
-                    ->state(fn (DockerContainer $record) => $record->imageStatus()['label'])
+                    ->state(fn (DockerContainer $record) => $record->availableImage()['label'])
                     ->color(fn (DockerContainer $record) => $record->imageStatus()['color'])
+                    ->description(fn (DockerContainer $record) => $record->availableImage()['description'])
                     ->tooltip(fn (DockerContainer $record) => $record->imageStatus()['detail']),
                 TextColumn::make('state')
                     ->label('État')
