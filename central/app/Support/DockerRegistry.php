@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
@@ -84,15 +85,33 @@ class DockerRegistry
     }
 
     /**
+     * Every GET: cURL's timeout bounds the whole transfer (10 s), and sizeGuard aborts it past MAX_BYTES, announced
+     * or received, so neither a slow nor a huge answer can hold or fill the central. No streaming: a streamed body
+     * escapes the transfer timeout.
+     */
+    private function client(): PendingRequest
+    {
+        return Http::timeout(self::TIMEOUT)->withoutRedirecting()->withOptions(['progress' => self::sizeGuard()]);
+    }
+
+    /** Guzzle `progress` callback: throwing aborts the transfer. */
+    public static function sizeGuard(): \Closure
+    {
+        return function ($downloadTotal, $downloaded): void {
+            if ($downloadTotal > self::MAX_BYTES || $downloaded > self::MAX_BYTES) {
+                throw new RuntimeException('Registre : réponse trop volumineuse');
+            }
+        };
+    }
+
+    /**
      * GET with the registry's token (asked for on the first 401), following at most 3 redirects by hand: blobs
      * live on a CDN, and each hop must pass isPublicHttps. The token never leaves for another host.
      */
     private function getJson(string $url, DockerImageReference $image, ?string &$token): array
     {
         $request = function (string $to, ?string $bearer) {
-            // Streamed, so the size limit is checked while reading, not after the whole body is in memory.
-            $client = Http::timeout(self::TIMEOUT)->withoutRedirecting()->withOptions(['stream' => true, 'read_timeout' => self::TIMEOUT])
-                ->withHeaders(['Accept' => self::ACCEPT]);
+            $client = $this->client()->withHeaders(['Accept' => self::ACCEPT]);
 
             return ($bearer === null ? $client : $client->withToken($bearer))->get($to);
         };
@@ -114,19 +133,8 @@ class DockerRegistry
         if (! $response->successful()) {
             throw new RuntimeException("Registre : HTTP {$response->status()}");
         }
-        // Streamed, the request timeout only bounds each read: a total deadline stops a body that trickles in.
-        $deadline = now()->addSeconds(self::TIMEOUT);
-        $stream = $response->toPsrResponse()->getBody();
-        $body = '';
-        while (! $stream->eof() && strlen($body) <= self::MAX_BYTES) {
-            if (now()->greaterThan($deadline)) {
-                $stream->close();
-                throw new RuntimeException('Registre : délai dépassé');
-            }
-            $body .= $stream->read(8192);
-        }
-        $stream->close();
-        if (strlen($body) > self::MAX_BYTES) {
+        $body = $response->body();
+        if (strlen($body) > self::MAX_BYTES) { // already cut during the transfer by sizeGuard; kept for any other handler
             throw new RuntimeException('Registre : réponse trop volumineuse');
         }
         if (! is_array($json = json_decode($body, true))) {
@@ -178,7 +186,7 @@ class DockerRegistry
         if (! $this->isPublicHttps($realm)) {
             throw new RuntimeException('Registre : adresse du jeton refusée');
         }
-        $response = Http::timeout(self::TIMEOUT)->withoutRedirecting()->get($realm, array_filter([
+        $response = $this->client()->get($realm, array_filter([
             'service' => $params['service'] ?? null,
             'scope' => $params['scope'] ?? "repository:{$image->repository}:pull",
         ]));
