@@ -3,7 +3,6 @@
 namespace App\Support;
 
 use Illuminate\Http\Client\Response;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
@@ -18,6 +17,9 @@ class DockerRegistry
         .'application/vnd.docker.distribution.manifest.v2+json, application/vnd.oci.image.manifest.v1+json';
 
     private const TIMEOUT = 10;
+
+    /** Largest manifest or config read: real ones weigh a few kilobytes. */
+    private const MAX_BYTES = 4 * 1024 * 1024;
 
     /** @var \Closure(string): list<string> */
     private \Closure $resolve;
@@ -73,12 +75,7 @@ class DockerRegistry
         $config = $this->getJson("{$base}/blobs/{$configDigest}", $image, $token);
 
         $version = $config['config']['Labels']['org.opencontainers.image.version'] ?? null;
-        $created = $config['created'] ?? null;
-        try {
-            $created = is_string($created) ? Carbon::parse($created)->utc()->format('Y-m-d\TH:i:s\Z') : null;
-        } catch (\Throwable) {
-            $created = null;
-        }
+        $created = StorableDate::parse($config['created'] ?? null)?->format('Y-m-d\TH:i:s\Z');
 
         return [
             'version' => is_string($version) && preg_match('/\A[A-Za-z0-9][A-Za-z0-9._+~-]{0,127}\z/', $version) ? $version : null,
@@ -92,9 +89,13 @@ class DockerRegistry
      */
     private function getJson(string $url, DockerImageReference $image, ?string &$token): array
     {
-        $request = fn (string $to, ?string $bearer) => ($bearer === null
-            ? Http::timeout(self::TIMEOUT)->withoutRedirecting()->withHeaders(['Accept' => self::ACCEPT])
-            : Http::timeout(self::TIMEOUT)->withoutRedirecting()->withHeaders(['Accept' => self::ACCEPT])->withToken($bearer))->get($to);
+        $request = function (string $to, ?string $bearer) {
+            // Streamed, so the size limit is checked while reading, not after the whole body is in memory.
+            $client = Http::timeout(self::TIMEOUT)->withoutRedirecting()->withOptions(['stream' => true])
+                ->withHeaders(['Accept' => self::ACCEPT]);
+
+            return ($bearer === null ? $client : $client->withToken($bearer))->get($to);
+        };
         $response = $request($url, $token);
         if ($response->status() === 401 && $token === null) {
             $token = $this->token($response, $image);
@@ -110,8 +111,20 @@ class DockerRegistry
             }
             $response = $request($location, null);
         }
-        if (! $response->successful() || ! is_array($json = json_decode($response->body(), true))) {
+        if (! $response->successful()) {
             throw new RuntimeException("Registre : HTTP {$response->status()}");
+        }
+        $stream = $response->toPsrResponse()->getBody();
+        $body = '';
+        while (! $stream->eof() && strlen($body) <= self::MAX_BYTES) {
+            $body .= $stream->read(65536);
+        }
+        $stream->close();
+        if (strlen($body) > self::MAX_BYTES) {
+            throw new RuntimeException('Registre : réponse trop volumineuse');
+        }
+        if (! is_array($json = json_decode($body, true))) {
+            throw new RuntimeException('Registre : réponse illisible');
         }
 
         return $json;

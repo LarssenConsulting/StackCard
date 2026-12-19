@@ -12,6 +12,7 @@ use App\Support\DockerImageReference;
 use App\Support\FirewallStatus;
 use App\Support\PhpVersions;
 use App\Support\SshStatus;
+use App\Support\StorableDate;
 use App\Models\Snapshot;
 use App\Models\SiteDomain;
 use Illuminate\Support\Arr;
@@ -501,11 +502,8 @@ class IngestSnapshot
         }
         foreach (is_array($data['images'] ?? null) ? $data['images'] : [] as $row) {
             $digest = is_array($row) ? DockerImageReference::digest($row['digest'] ?? null) : null;
-            if ($digest !== null && is_string($row['created'] ?? null) && ! isset($created[$digest])) {
-                try {
-                    $created[$digest] = Carbon::parse($row['created']);
-                } catch (\Throwable) {
-                }
+            if ($digest !== null && ! isset($created[$digest]) && ($date = StorableDate::parse($row['created'] ?? null)) !== null) {
+                $created[$digest] = $date;
             }
             if ($digest !== null && is_string($row['repository'] ?? null) && is_string($row['tag'] ?? null)) {
                 $reference = DockerImageReference::parse("{$row['repository']}:{$row['tag']}")?->reference();

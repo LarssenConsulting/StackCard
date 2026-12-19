@@ -46,10 +46,11 @@ suivies à la main (3 au plus), chacune vers une adresse publique en HTTPS, sans
 
 ## Affichage
 
-- Onglet « Conteneurs Docker » : colonne « En cours » (version, sinon début de l'empreinte ; date de
-  construction) et colonne « Disponible » : « À jour », la version de la nouvelle image avec sa date et son
-  état (« Obsolète » : elle est sur le registre ; « À recréer » : elle est téléchargée, le conteneur tourne
-  encore sur l'ancienne), ou « Inconnue » avec la raison (en attente du prochain inventaire, registre non
+- Onglet « Conteneurs Docker » : colonne « En cours » et colonne « Disponible », lues de la même façon : la
+  version, sinon « Image du JJ/MM/AAAA », sinon le début de l'empreinte ; sous une version, « Image du … ».
+  « Disponible » vaut « À jour » (vert) quand c'est la même image ; une image plus récente est en orange, sans
+  autre mention ; « déjà téléchargée, conteneur à recréer » quand elle est sur le serveur mais que le conteneur
+  tourne encore sur l'ancienne ; « Inconnue » avec la raison (en attente du prochain inventaire, registre non
   interrogé, image sans empreinte de registre, épinglée par empreinte, pas encore vérifiée). Le survol donne
   l'explication complète et la date de vérification.
 - Fiche : sous la ligne Docker, « N conteneur(s) sur une image dépassée ».

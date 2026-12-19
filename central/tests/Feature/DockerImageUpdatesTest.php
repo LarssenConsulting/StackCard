@@ -191,7 +191,7 @@ it('shows the image status on the Docker tab and filters the servers whose conta
     $this->actingAs(plainUser(), 'web');
 
     Livewire::test(DockerContainersRelationManager::class, ['ownerRecord' => $behind, 'pageClass' => ViewServer::class])
-        ->assertSee('Obsolète');
+        ->assertSee('sha256:22222222');
     Livewire::test(DockerContainersRelationManager::class, ['ownerRecord' => $fine, 'pageClass' => ViewServer::class])
         ->assertSee('À jour');
     Livewire::test(ViewServer::class, ['record' => $behind->getRouteKey()])
@@ -331,5 +331,64 @@ it('shows the running image and the one available side by side on the Docker tab
     $this->actingAs(plainUser(), 'web');
 
     Livewire::test(DockerContainersRelationManager::class, ['ownerRecord' => $server, 'pageClass' => ViewServer::class])
-        ->assertSee(['En cours', 'Disponible', '1.5.9', '1.6.0', 'sha256:11111111', '15/12/2026']);
+        ->assertSee(['En cours', 'Disponible', '1.5.9', '1.6.0', 'Image du 15/12/2026'])
+        ->assertDontSee(['Obsolète', 'créée le']);
+});
+
+it('labels a newer image without a version by its date, else by the start of its digest, and says when it only needs recreating', function () {
+    [$server] = enrolledServer();
+    $container = fn (string $name, ?string $pulled = null) => $server->dockerContainers()->create([
+        'container_id' => substr(md5($name), 0, 12), 'name' => $name, 'image' => "ghcr.io/org/{$name}:latest", 'state' => 'running', 'ports' => [],
+        'image_reference' => "ghcr.io/org/{$name}:latest", 'image_digest' => OLD_DIGEST, 'image_pulled_digest' => $pulled,
+    ]);
+    $check = fn (string $name, array $details) => DockerImageCheck::create(['reference' => "ghcr.io/org/{$name}:latest",
+        'remote_digest' => NEW_DIGEST, 'checked_at' => now(), ...$details]);
+
+    $dated = $container('dated');
+    $check('dated', ['remote_created_at' => '2026-12-06 10:00:00', 'details_digest' => NEW_DIGEST]);
+    $bare = $container('bare');
+    $check('bare', ['details_digest' => NEW_DIGEST]);
+    $pulled = $container('pulled', NEW_DIGEST);
+    $check('pulled', ['remote_version' => '2.0', 'details_digest' => NEW_DIGEST]);
+
+    expect($dated->fresh()->availableImage())->toBe(['label' => 'Image du 06/12/2026', 'description' => null])
+        ->and($bare->fresh()->availableImage())->toBe(['label' => 'sha256:22222222', 'description' => null])
+        ->and($pulled->fresh()->availableImage())->toBe(['label' => '2.0', 'description' => 'déjà téléchargée, conteneur à recréer']);
+});
+
+it('ignores an image date a TIMESTAMP column cannot hold, from the agent or from the registry', function (string $date) {
+    [$server, $token] = enrolledServer();
+    $snapshot = dockerSnapshot('ghcr.io/org/app:latest', OLD_DIGEST);
+    $snapshot['sections']['docker']['data']['images'][0]['created'] = $date;
+    postDocker($this, $token, $snapshot);
+    expect(DockerContainer::sole()->image_created_at)->toBeNull();
+
+    fakeNewImage([['created' => $date, 'config' => ['Labels' => ['org.opencontainers.image.version' => '1.6.0']]]]);
+    expect(app(DockerRegistry::class)->details(DockerImageReference::parse('ghcr.io/org/app:latest'), NEW_DIGEST)['created_at'])->toBeNull();
+})->with(['9999-12-31T00:00:00Z', '1901-01-01T00:00:00Z', '0001-01-01T00:00:00Z']);
+
+it('refuses a registry answer larger than 4 MiB', function () {
+    fakeNewImage([str_repeat('x', 4 * 1024 * 1024 + 1), 200]);
+
+    expect(fn () => app(DockerRegistry::class)->details(DockerImageReference::parse('ghcr.io/org/app:latest'), NEW_DIGEST))
+        ->toThrow(RuntimeException::class, 'trop volumineuse');
+});
+
+it('goes on with the other images when one of them fails unexpectedly', function () {
+    [$server, $token] = enrolledServer();
+    postDocker($this, $token, dockerSnapshot('nginx:1.27', NEW_DIGEST));
+    [$other, $token2] = enrolledServer('web02', 'm2');
+    postDocker($this, $token2, dockerSnapshot('redis:7', NEW_DIGEST));
+    app()->instance(DockerRegistry::class, new class extends DockerRegistry
+    {
+        public function digest(DockerImageReference $image): string
+        {
+            return $image->repository === 'library/nginx' ? throw new Error('boom') : NEW_DIGEST;
+        }
+    });
+
+    $this->artisan('discover:check-docker-images')->assertSuccessful();
+
+    expect(DockerImageCheck::query()->orderBy('reference')->pluck('remote_digest', 'reference')->all())
+        ->toBe(['docker.io/library/nginx:1.27' => null, 'docker.io/library/redis:7' => NEW_DIGEST]);
 });

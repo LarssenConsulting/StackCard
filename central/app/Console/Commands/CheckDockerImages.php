@@ -43,15 +43,21 @@ class CheckDockerImages extends Command
                 continue;
             }
             try {
-                $check->fill(['remote_digest' => $registry->digest($image), 'error' => null]);
+                try {
+                    $check->fill(['remote_digest' => $registry->digest($image), 'error' => null]);
+                } catch (Throwable $e) {
+                    // The last known digest stays: the image is judged on it, with the error shown beside.
+                    $check->error = mb_substr($e->getMessage(), 0, 255);
+                }
+                $check->checked_at = now();
+                $this->readDetails($registry, $image, $check);
+                $check->save();
+                $checked++;
             } catch (Throwable $e) {
-                // The last known digest stays: the image is judged on it, with the error shown beside.
-                $check->error = mb_substr($e->getMessage(), 0, 255);
+                // One image that cannot be stored never stops the others.
+                report($e);
+                $this->warn("{$reference} : {$e->getMessage()}");
             }
-            $check->checked_at = now();
-            $this->readDetails($registry, $image, $check);
-            $check->save();
-            $checked++;
         }
         $this->info("{$checked} image(s) vérifiée(s).");
 

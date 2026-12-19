@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 /** A Docker container of a server, running or not, with the host ports it publishes. */
 class DockerContainer extends Model
@@ -124,27 +125,34 @@ class DockerContainer extends Model
         return $digest === null ? null : substr($digest, 0, 15);
     }
 
+    /** « Image du 06/12/2026 », in the display timezone and date format. */
+    public static function imageDate(?\DateTimeInterface $date): ?string
+    {
+        return $date === null ? null
+            : 'Image du '.Carbon::instance($date)->setTimezone(DisplaySettings::timezone())->format(DisplaySettings::dateFormat());
+    }
+
     /**
-     * The « Disponible » cell: « À jour », the version of the newer image (else « nouvelle image »), or the status,
-     * with the build date, the start of its digest and the reason below.
+     * The « Disponible » cell: « À jour », else the newer image by its version (its date below), by its date when it
+     * has no version label, or by the start of its digest. The colour tells outdated; only « À recréer » is said.
      *
      * @return array{label: string, description: ?string}
      */
     public function availableImage(): array
     {
         $status = $this->imageStatus();
-        $check = $this->imageCheck;
         if (! in_array($status['status'], ['outdated', 'recreate'], true)) {
             return ['label' => $status['label'], 'description' => $status['short']];
         }
-        $sameDetails = $check->details_digest === $check->remote_digest;
-        $date = $sameDetails && $check->remote_created_at
-            ? 'créée le '.$check->remote_created_at->setTimezone(DisplaySettings::timezone())->format(DisplaySettings::dateFormat())
-            : null;
+        $check = $this->imageCheck;
+        $known = $check->details_digest === $check->remote_digest;
+        $version = $known ? $check->remote_version : null;
+        $date = $known ? self::imageDate($check->remote_created_at) : null;
+        $recreate = $status['status'] === 'recreate' ? 'déjà téléchargée, conteneur à recréer' : null;
 
         return [
-            'label' => ($sameDetails ? $check->remote_version : null) ?? 'nouvelle image',
-            'description' => implode(' · ', array_filter([$status['label'], $date, self::shortDigest($check->remote_digest)])),
+            'label' => $version ?? $date ?? self::shortDigest($check->remote_digest),
+            'description' => implode(' · ', array_filter([$version !== null ? $date : null, $recreate])) ?: null,
         ];
     }
 

@@ -3,7 +3,6 @@
 namespace App\Filament\Resources\Servers\RelationManagers;
 
 use App\Models\DockerContainer;
-use App\Support\DisplaySettings;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -40,11 +39,11 @@ class DockerContainersRelationManager extends RelationManager
                 TextColumn::make('running_image')
                     ->label('En cours')
                     ->fontFamily('mono')
-                    ->state(fn (DockerContainer $record) => $record->image_version ?: DockerContainer::shortDigest($record->image_digest))
-                    ->description(fn (DockerContainer $record) => implode(' · ', array_filter([
-                        $record->image_created_at ? 'créée le '.$record->image_created_at->setTimezone(DisplaySettings::timezone())->format(DisplaySettings::dateFormat()) : null,
-                        $record->image_version ? DockerContainer::shortDigest($record->image_digest) : null,
-                    ])) ?: null)
+                    // Like « Disponible »: the version, else the date of the image, else the start of its digest.
+                    ->state(fn (DockerContainer $record) => $record->image_version
+                        ?: DockerContainer::imageDate($record->image_created_at)
+                        ?: DockerContainer::shortDigest($record->image_digest))
+                    ->description(fn (DockerContainer $record) => $record->image_version ? DockerContainer::imageDate($record->image_created_at) : null)
                     ->tooltip(fn (DockerContainer $record) => $record->image_digest)
                     ->placeholder('—'),
                 TextColumn::make('available_image')
