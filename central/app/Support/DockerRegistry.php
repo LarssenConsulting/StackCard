@@ -91,7 +91,7 @@ class DockerRegistry
     {
         $request = function (string $to, ?string $bearer) {
             // Streamed, so the size limit is checked while reading, not after the whole body is in memory.
-            $client = Http::timeout(self::TIMEOUT)->withoutRedirecting()->withOptions(['stream' => true])
+            $client = Http::timeout(self::TIMEOUT)->withoutRedirecting()->withOptions(['stream' => true, 'read_timeout' => self::TIMEOUT])
                 ->withHeaders(['Accept' => self::ACCEPT]);
 
             return ($bearer === null ? $client : $client->withToken($bearer))->get($to);
@@ -114,10 +114,16 @@ class DockerRegistry
         if (! $response->successful()) {
             throw new RuntimeException("Registre : HTTP {$response->status()}");
         }
+        // Streamed, the request timeout only bounds each read: a total deadline stops a body that trickles in.
+        $deadline = now()->addSeconds(self::TIMEOUT);
         $stream = $response->toPsrResponse()->getBody();
         $body = '';
         while (! $stream->eof() && strlen($body) <= self::MAX_BYTES) {
-            $body .= $stream->read(65536);
+            if (now()->greaterThan($deadline)) {
+                $stream->close();
+                throw new RuntimeException('Registre : délai dépassé');
+            }
+            $body .= $stream->read(8192);
         }
         $stream->close();
         if (strlen($body) > self::MAX_BYTES) {

@@ -7,10 +7,15 @@ use App\Models\DockerContainer;
 use App\Models\DockerImageCheck;
 use App\Support\DockerImageReference;
 use App\Support\DockerRegistry;
+use GuzzleHttp\Promise\FulfilledPromise;
+use GuzzleHttp\Psr7\Response;
+use GuzzleHttp\Psr7\StreamDecoratorTrait;
+use GuzzleHttp\Psr7\Utils;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
+use Psr\Http\Message\StreamInterface;
 
 const OLD_DIGEST = 'sha256:1111111111111111111111111111111111111111111111111111111111111111';
 const NEW_DIGEST = 'sha256:2222222222222222222222222222222222222222222222222222222222222222';
@@ -391,4 +396,36 @@ it('goes on with the other images when one of them fails unexpectedly', function
 
     expect(DockerImageCheck::query()->orderBy('reference')->pluck('remote_digest', 'reference')->all())
         ->toBe(['docker.io/library/nginx:1.27' => null, 'docker.io/library/redis:7' => NEW_DIGEST]);
+});
+
+it('gives up on a registry answer that trickles in longer than the timeout', function () {
+    // A body that never ends, each read moving the clock 3 s forward.
+    $endless = new class implements StreamInterface
+    {
+        use StreamDecoratorTrait;
+
+        public function __construct()
+        {
+            $this->stream = Utils::streamFor('');
+        }
+
+        public function eof(): bool
+        {
+            return false;
+        }
+
+        public function read($length): string
+        {
+            Carbon::setTestNow(now()->addSeconds(3));
+
+            return '{';
+        }
+    };
+    Http::fake([
+        'ghcr.io/v2/org/app/blobs/*' => fn () => new FulfilledPromise(new Response(200, [], $endless)),
+    ]);
+    fakeNewImage(); // registered after: the endless blob above wins
+
+    expect(fn () => app(DockerRegistry::class)->details(DockerImageReference::parse('ghcr.io/org/app:latest'), NEW_DIGEST))
+        ->toThrow(RuntimeException::class, 'délai dépassé');
 });
