@@ -24,7 +24,9 @@ lui-même au registre l'empreinte actuelle de chaque tag.
 `discover:check-docker-images`, planifiée toutes les heures ; un tag n'est redemandé qu'après
 `DISCOVER_IMAGE_CHECK_HOURS` (6 par défaut, 0 = jamais). Requête `HEAD /v2/<dépôt>/manifests/<tag>` avec les
 types OCI et Docker (index multi-architecture compris), jeton anonyme obtenu auprès du `realm` que le registre
-annonce (HTTPS obligatoire), sans suivre de redirection. Une erreur garde la dernière empreinte connue et
+annonce (HTTPS sur le port 443, sans identifiants dans l'adresse, et dont l'hôte ne résout que vers des
+adresses publiques : jamais une adresse privée, de boucle locale ou link-local), sans suivre de redirection.
+Les références sont comparées octet par octet (collation binaire sur MySQL) : les tags distinguent la casse. Une erreur garde la dernière empreinte connue et
 s'affiche à côté. Les références qui ne servent plus sont supprimées.
 
 Sécurité : les noms d'image viennent des agents. Seuls les registres publics de `DISCOVER_IMAGE_REGISTRIES`

@@ -15,6 +15,9 @@ use Livewire\Livewire;
 const OLD_DIGEST = 'sha256:1111111111111111111111111111111111111111111111111111111111111111';
 const NEW_DIGEST = 'sha256:2222222222222222222222222222222222222222222222222222222222222222';
 
+// No real DNS in tests: token hosts resolve to a public address unless a test says otherwise.
+beforeEach(fn () => app()->instance(DockerRegistry::class, new DockerRegistry(fn (string $host) => ['203.0.113.10'])));
+
 it('normalises image references as Docker does', function (string $image, ?string $reference) {
     expect(DockerImageReference::parse($image)?->reference())->toBe($reference);
 })->with([
@@ -199,3 +202,24 @@ it('shows the image status on the Docker tab and filters the servers whose conta
         ->assertCanSeeTableRecords([$behind])
         ->assertCanNotSeeTableRecords([$fine]);
 });
+
+it('refuses a token realm with credentials, another port, or a host that resolves to a private address', function (string $realm, array $addresses) {
+    app()->instance(DockerRegistry::class, new DockerRegistry(fn (string $host) => $addresses));
+    Http::fake([
+        'ghcr.io/v2/org/app/manifests/1' => Http::response('', 401, ['WWW-Authenticate' => "Bearer realm=\"{$realm}\",service=\"ghcr.io\""]),
+    ]);
+
+    expect(fn () => app(DockerRegistry::class)->digest(DockerImageReference::parse('ghcr.io/org/app:1')))
+        ->toThrow(RuntimeException::class, 'adresse du jeton refusée');
+    Http::assertSentCount(1);
+})->with([
+    'credentials' => ['https://user:pass@ghcr.io/token', ['203.0.113.10']],
+    'other port' => ['https://ghcr.io:8443/token', ['203.0.113.10']],
+    'private address' => ['https://token.example.com/token', ['10.0.0.5']],
+    'loopback' => ['https://token.example.com/token', ['127.0.0.1']],
+    'link-local' => ['https://token.example.com/token', ['169.254.169.254']],
+    'IPv6 loopback' => ['https://token.example.com/token', ['::1']],
+    'one private among public' => ['https://token.example.com/token', ['203.0.113.10', '192.168.1.2']],
+    'does not resolve' => ['https://token.example.com/token', []],
+    'IP literal' => ['https://10.0.0.1/token', ['10.0.0.1']],
+]);

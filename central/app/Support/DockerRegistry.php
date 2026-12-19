@@ -18,6 +18,18 @@ class DockerRegistry
 
     private const TIMEOUT = 10;
 
+    /** @var \Closure(string): list<string> */
+    private \Closure $resolve;
+
+    /** @param  (\Closure(string): list<string>)|null  $resolve  host → its addresses (tests pass a fake) */
+    public function __construct(?\Closure $resolve = null)
+    {
+        $this->resolve = $resolve ?? fn (string $host) => array_values(array_unique([
+            ...(gethostbynamel($host) ?: []),
+            ...array_column(@dns_get_record($host, DNS_AAAA) ?: [], 'ipv6'),
+        ]));
+    }
+
     public function digest(DockerImageReference $image): string
     {
         $url = "https://{$image->apiHost()}/v2/{$image->repository}/manifests/{$image->tag}";
@@ -43,7 +55,26 @@ class DockerRegistry
         return ($token === null ? $request : $request->withToken($token))->head($url);
     }
 
-    /** Anonymous pull token from the realm the registry names, which must be HTTPS. */
+    /**
+     * The realm comes from the registry's answer: HTTPS on port 443, no credentials in it, and a host whose every
+     * address is public, so not even a registry can make the central call a private, loopback or link-local one.
+     */
+    private function isPublicHttps(string $url): bool
+    {
+        $parts = parse_url($url);
+        if (($parts['scheme'] ?? null) !== 'https' || ! isset($parts['host']) || isset($parts['user']) || isset($parts['pass'])
+            || (isset($parts['port']) && $parts['port'] !== 443)) {
+            return false;
+        }
+        $host = trim($parts['host'], '[]');
+        $addresses = filter_var($host, FILTER_VALIDATE_IP) ? [$host] : ($this->resolve)($host);
+
+        return $addresses !== [] && collect($addresses)->every(fn ($ip) => filter_var(
+            $ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE,
+        ) !== false);
+    }
+
+    /** Anonymous pull token from the realm the registry names (isPublicHttps). */
     private function token(Response $challenge, DockerImageReference $image): string
     {
         $header = $challenge->header('WWW-Authenticate');
@@ -56,7 +87,7 @@ class DockerRegistry
             $params[strtolower($key)] = $value;
         }
         $realm = $params['realm'] ?? '';
-        if (parse_url($realm, PHP_URL_SCHEME) !== 'https' || parse_url($realm, PHP_URL_HOST) === null) {
+        if (! $this->isPublicHttps($realm)) {
             throw new RuntimeException('Registre : adresse du jeton refusée');
         }
         $response = Http::timeout(self::TIMEOUT)->withoutRedirecting()->get($realm, array_filter([
