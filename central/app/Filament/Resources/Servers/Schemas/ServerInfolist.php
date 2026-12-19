@@ -82,7 +82,8 @@ class ServerInfolist
                         TextEntry::make('mysql_version')
                             ->hintAction(PackageHistoryAction::make('mysql')->iconButton())->label('MySQL / MariaDB')->placeholder('—'),
                         TextEntry::make('docker_version')
-                            ->hintAction(PackageHistoryAction::make('docker')->iconButton())->label('Docker')->placeholder('—'),
+                            ->hintAction(PackageHistoryAction::make('docker')->iconButton())->label('Docker')->placeholder('—')
+                            ->helperText(fn (Server $record) => self::dockerImagesHelp($record)),
                         TextEntry::make('ssh_version')
                             ->hintAction(PackageHistoryAction::make('openssh')->iconButton())
                             ->label('OpenSSH')
@@ -182,6 +183,15 @@ class ServerInfolist
         }
 
         return "Mise à jour disponible : {$update->candidate_version}".($update->security ? ' (sécurité)' : '');
+    }
+
+    /** Containers whose image is behind its tag on the registry, detailed in the « Conteneurs Docker » tab. */
+    private static function dockerImagesHelp(Server $record): ?string
+    {
+        $behind = $record->dockerContainers()->imageBehind()->count();
+
+        return $behind === 0 ? null
+            : $behind.' conteneur'.($behind > 1 ? 's' : '').' sur une image dépassée · Détail dans l’onglet « Conteneurs Docker »';
     }
 
     /** Post-quantum key exchange, detailed (with RSA use) in the « SSH » tab. */

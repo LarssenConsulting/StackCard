@@ -21,7 +21,7 @@ class DockerContainersRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn ($query) => $query->with('sites'))
+            ->modifyQueryUsing(fn ($query) => $query->with(['sites', 'imageCheck']))
             ->defaultSort('name')
             ->emptyStateHeading('Aucun conteneur Docker sur ce serveur')
             ->columns([
@@ -36,6 +36,12 @@ class DockerContainersRelationManager extends RelationManager
                     ->label('Image')
                     ->description(fn (DockerContainer $record) => $record->image_version)
                     ->placeholder('—'),
+                TextColumn::make('image_status')
+                    ->label('Mise à jour')
+                    ->badge()
+                    ->state(fn (DockerContainer $record) => $record->imageStatus()['label'])
+                    ->color(fn (DockerContainer $record) => $record->imageStatus()['color'])
+                    ->tooltip(fn (DockerContainer $record) => $record->imageStatus()['detail']),
                 TextColumn::make('state')
                     ->label('État')
                     ->badge()

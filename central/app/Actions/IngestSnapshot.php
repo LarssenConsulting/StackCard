@@ -8,6 +8,7 @@ use App\Models\Server;
 use App\Models\ServerSection;
 use App\Models\ServerPhpVersion;
 use App\Models\ServerUpdate;
+use App\Support\DockerImageReference;
 use App\Support\FirewallStatus;
 use App\Support\PhpVersions;
 use App\Support\SshStatus;
@@ -106,7 +107,7 @@ class IngestSnapshot
         $this->clearState($server);
         $this->storeIps($server, $info['interfaces']);
         $nodeApps = $this->storeNodeApps($server, $snapshot['node']['apps'] ?? []);
-        $containers = $this->storeDockerContainers($server, $snapshot['docker']['containers'] ?? []);
+        $containers = $this->storeDockerContainers($server, $snapshot['docker']['containers'] ?? [], $sections);
         $this->storeSites($server, $snapshot['apache']['sites'] ?? [], $nodeApps, $containers);
         $this->storeFirewallRules($server, $snapshot['ufw']['rules'] ?? []);
         $this->storeMysql($server, $snapshot['mysql'] ?? null);
@@ -455,13 +456,18 @@ class IngestSnapshot
      *
      * @return array<int, int> container id by host port, for ports exactly one such container publishes
      */
-    private function storeDockerContainers(Server $server, array $containers): array
+    private function storeDockerContainers(Server $server, array $containers, array $sections): array
     {
+        [$runs, $tagged] = $this->dockerDigests($server, $sections);
         $candidates = [];
         foreach ($containers as $data) {
+            $reference = DockerImageReference::parse($data['image'] ?? null)?->reference();
             $container = $server->dockerContainers()->create(array_merge(Arr::except($data, ['id', 'started_at']), [
                 'container_id' => $data['id'],
                 'started_at' => isset($data['started_at']) ? Carbon::parse($data['started_at']) : null,
+                'image_reference' => $reference,
+                'image_digest' => $runs[$data['name']] ?? null,
+                'image_pulled_digest' => $reference === null ? null : ($tagged[$reference] ?? null),
             ]));
             foreach ($container->ports as $port) {
                 if (in_array($port['address'], [...NodeApp::LOOPBACK, ...NodeApp::WILDCARD], true)) {
@@ -471,6 +477,38 @@ class IngestSnapshot
         }
 
         return array_map(fn (array $ids) => array_key_first($ids), array_filter($candidates, fn (array $ids) => count($ids) === 1));
+    }
+
+    /**
+     * Registry digests from the docker section (agent ≥ 0.5): the one each container runs, by name, and the one
+     * each local tag now names, by normalised reference. This run's section if valid, else the last valid one.
+     *
+     * @return array{0: array<string, string>, 1: array<string, string>}
+     */
+    private function dockerDigests(Server $server, array $sections): array
+    {
+        $section = $sections['docker'] ?? null;
+        $data = $section !== null && ($section['error'] ?? null) === null && is_array($section['data'] ?? null)
+            ? $section['data']
+            : (($section['error'] ?? null) === 'not_installed' ? null : $server->latestValidSection('docker')?->data);
+        $runs = $tagged = [];
+        foreach (is_array($data['containers'] ?? null) ? $data['containers'] : [] as $row) {
+            $digest = is_array($row) ? DockerImageReference::digest($row['image_digest'] ?? null) : null;
+            if ($digest !== null && is_string($row['name'] ?? null)) {
+                $runs[$row['name']] = $digest;
+            }
+        }
+        foreach (is_array($data['images'] ?? null) ? $data['images'] : [] as $row) {
+            $digest = is_array($row) ? DockerImageReference::digest($row['digest'] ?? null) : null;
+            if ($digest !== null && is_string($row['repository'] ?? null) && is_string($row['tag'] ?? null)) {
+                $reference = DockerImageReference::parse("{$row['repository']}:{$row['tag']}")?->reference();
+                if ($reference !== null) {
+                    $tagged[$reference] = $digest;
+                }
+            }
+        }
+
+        return [$runs, $tagged];
     }
 
     private function storeSites(Server $server, array $sites, array $nodeApps, array $containers): void

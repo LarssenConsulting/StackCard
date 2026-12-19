@@ -218,6 +218,10 @@ class ServersTable
                     ->query(fn (Builder $query) => $query->whereHas('phpVersions', fn (Builder $q) => $q
                         ->where('supported_until', '>=', PhpVersions::eolBefore())
                         ->where('supported_until', '<', PhpVersions::endingBefore()))),
+                Filter::make('docker_images_behind')
+                    ->label('Conteneurs Docker pas à jour')
+                    ->toggle()
+                    ->query(fn (Builder $query) => $query->whereHas('dockerContainers', fn (Builder $q) => $q->imageBehind())),
                 Filter::make('reboot_required')
                     ->label('Redémarrage requis')
                     ->toggle()

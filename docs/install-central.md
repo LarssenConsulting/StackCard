@@ -198,12 +198,28 @@ Traefik, ne pas activer `forwardedHeaders.insecure`). Le central ne doit pas êt
 ## 6. Tâches planifiées
 
 La purge des snapshots (30 jours, le dernier de chaque serveur est toujours gardé) tourne chaque
-nuit à 3 h via le planificateur Laravel :
+nuit à 3 h, et la vérification des images Docker toutes les heures, via le planificateur Laravel :
 
 ```bash
 echo '* * * * * www-data cd /var/www/discover/central && php artisan schedule:run >> /dev/null 2>&1' \
   | sudo tee /etc/cron.d/discover
 ```
+
+### Images Docker obsolètes
+
+Pour dire si un conteneur tourne sur la dernière image de son tag (comme Portainer), le central demande
+aux registres publics l'empreinte actuelle de chaque tag utilisé (`HEAD /v2/<image>/manifests/<tag>`,
+anonyme, sans compter dans la limite de téléchargements de Docker Hub). Il lui faut donc un accès HTTPS
+sortant vers ces registres. Réglages du `.env` :
+
+- `DISCOVER_IMAGE_CHECK_HOURS` (6 par défaut) : délai entre deux vérifications d'un même tag ; `0`
+  coupe toute requête vers un registre.
+- `DISCOVER_IMAGE_REGISTRIES` : registres que le central peut interroger, séparés par des virgules (par
+  défaut docker.io, ghcr.io, quay.io, lscr.io, registry.gitlab.com, gcr.io, mcr.microsoft.com,
+  public.ecr.aws, docker.elastic.co, codeberg.org). Les noms d'image viennent des agents : aucun autre
+  hôte n'est jamais contacté, un registre privé reste « Inconnue ».
+
+À la main : `php artisan discover:check-docker-images` (`--force` pour tout revérifier).
 
 ## 7. Épinglage de clé (optionnel)
 
