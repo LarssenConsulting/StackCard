@@ -17,6 +17,26 @@ it('remembers the rows per page on the account, across sessions', function () {
     Livewire::test(ListServers::class)->assertSet('tableRecordsPerPage', 50);
 });
 
+it('remembers the choice sent by the browser, whose select gives a string', function () {
+    $me = adminUser();
+    $this->actingAs($me, 'web');
+
+    Livewire::test(ListServers::class)->set('tableRecordsPerPage', '50');
+
+    expect($me->refresh()->table_preferences)->toBe(['servers' => ['per_page' => 50]]);
+
+    session()->flush();
+    Livewire::test(ListServers::class)->assertSet('tableRecordsPerPage', 50);
+});
+
+it('applies a choice already saved as a string', function () {
+    $me = adminUser();
+    $me->forceFill(['table_preferences' => ['servers' => ['per_page' => '50']]])->save();
+    $this->actingAs($me, 'web');
+
+    Livewire::test(ListServers::class)->assertSet('tableRecordsPerPage', 50);
+});
+
 it('keeps one choice per list and per account', function () {
     $me = adminUser();
     $other = plainUser();
