@@ -33,6 +33,22 @@ class ServerSection extends Model
         ];
     }
 
+    /**
+     * `data` as one reader may see it: the whole Apache config files (`apache` section, agent 0.11) only when
+     * $fileContents, that is for an admin in the panel; the read API and other accounts get path, order, size and
+     * `too_large` alone. The masking on the server is best effort: a value it misses must not reach everyone.
+     */
+    public function dataFor(bool $fileContents): mixed
+    {
+        $data = $this->data;
+        if ($fileContents || $this->section !== 'apache' || ! is_array($data['files'] ?? null)) {
+            return $data;
+        }
+        $data['files'] = array_map(fn ($file) => is_array($file) ? array_diff_key($file, ['content' => true]) : $file, $data['files']);
+
+        return $data;
+    }
+
     public function server(): BelongsTo
     {
         return $this->belongsTo(Server::class);

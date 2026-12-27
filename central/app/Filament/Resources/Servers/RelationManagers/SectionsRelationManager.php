@@ -62,7 +62,7 @@ class SectionsRelationManager extends RelationManager
 
                         return view('filament.server-section.data', [
                             'error' => self::errorMessage($full),
-                            'data' => $full->data,
+                            'data' => $full->dataFor(auth()->user()?->isAdmin() === true),
                             'sourceErrors' => $full->source_errors,
                         ]);
                     }),

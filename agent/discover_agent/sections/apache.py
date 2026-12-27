@@ -16,7 +16,7 @@ import re
 
 from discover_agent import util
 from discover_agent.collectors import apache as ctl
-from discover_agent.redact import MASK, redact
+from discover_agent.redact import MASK, is_secret_name, redact
 from discover_agent.sections.core import Collected, describe, read_source
 from discover_agent.sections.defaults import APACHE_DIRECTIVES
 from discover_agent.sections.tools import run_tool
@@ -91,8 +91,8 @@ def parse_dump_includes(output):
 
 
 def _secret_name(name):
-    upper = name.upper()
-    return any(marker in upper for marker in util.SENSITIVE_MARKERS)
+    """The same rule as `redact` (so PWD and AUTH count as words of the name), quotes around the name ignored."""
+    return is_secret_name(name.strip("\"'").rstrip("=:"))
 
 
 def redact_config(text):
@@ -104,7 +104,7 @@ def redact_config(text):
             line = m.group(1) + m.group(2) + m.group(3) + MASK
         elif _SETENVIF.match(line):
             line = _ASSIGNMENT.sub(lambda a: a.group(1) + MASK if _secret_name(a.group(1)) else a.group(0), line)
-        elif (m := _HEADER.match(line)) and (m.group(2).lower() in _SECRET_HEADERS or _secret_name(m.group(2))):
+        elif (m := _HEADER.match(line)) and (m.group(2).strip("\"'").lower() in _SECRET_HEADERS or _secret_name(m.group(2))):
             line = m.group(1) + m.group(2) + m.group(3) + MASK
         elif m := _WHOLE_VALUE.match(line):
             line = m.group(1) + MASK

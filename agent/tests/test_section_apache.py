@@ -365,3 +365,16 @@ class RedactConfigTest(unittest.TestCase):
             self.assertIn(kept, masked)
         # The general `redact` masks the rest of a word after a secret name: over-masking, marked by ***, is the rule.
         self.assertIn("[E=APP_KEY:***", masked)
+
+    def test_same_secret_names_as_redact_and_quoted_names(self):
+        conf = (
+            "SetEnv DB_PWD pwdvalue\n"
+            "Define SMTP_AUTH authvalue\n"
+            "SetEnv \"API_KEY\" quotedkey\n"
+            "RequestHeader set \"Authorization\" \"Basic quotedheader\"\n"
+            "SetEnv AUTHOR_NAME Alice\n"
+        )
+        masked = section.redact_config(conf)
+        for secret in ("pwdvalue", "authvalue", "quotedkey", "quotedheader"):
+            self.assertNotIn(secret, masked)
+        self.assertIn("SetEnv AUTHOR_NAME Alice", masked)  # AUTH only marks a secret as a whole word, as in redact

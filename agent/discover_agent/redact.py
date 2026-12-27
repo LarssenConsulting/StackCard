@@ -87,6 +87,11 @@ def _is_secret_name(name):
     return any(marker in parts for marker in _WORD_MARKERS)
 
 
+def is_secret_name(name):
+    """The rule `redact` applies to a variable or option name; shared with the Apache config masking."""
+    return _is_secret_name(name)
+
+
 def _glued_secret(name, text, v, quote):
     """Is `name:value` (colon glued to the value) a secret?
 

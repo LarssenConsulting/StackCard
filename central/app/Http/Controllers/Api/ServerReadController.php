@@ -84,7 +84,8 @@ class ServerReadController extends Controller
             'server_id' => $server->id,
             'section' => $row->section,
             ...$row->only(self::SECTION_STATE_FIELDS),
-            'data' => $row->data,
+            // Never the Apache config file contents: an external tool has no need of them (ServerSection::dataFor).
+            'data' => $row->dataFor(false),
         ]]);
     }
 

@@ -2,6 +2,7 @@
 
 use App\Filament\Resources\Servers\Pages\ViewServer;
 use App\Filament\Resources\Servers\RelationManagers\ApacheRelationManager;
+use App\Filament\Resources\Servers\RelationManagers\SectionsRelationManager;
 use App\Filament\Resources\Servers\ServerResource;
 use App\Jobs\RunApacheConfigReview;
 use App\Models\ApacheConfigReview;
@@ -309,4 +310,30 @@ it('shows the file contents and the downloads to admins only', function () {
         ->assertDontSee(['SetEnv DB_PASSWORD', 'IncludeOptional'])
         ->assertTableActionVisible('view', $review)
         ->assertTableActionHidden('download', $review);
+});
+
+it('never shows the Apache file contents to a non-admin in the « État détaillé » tab', function () {
+    $server = apacheServer();
+    $row = $server->sections()->where('section', 'apache')->sole();
+    $tab = fn () => Livewire::test(SectionsRelationManager::class,
+        ['ownerRecord' => $server, 'pageClass' => ViewServer::class])->mountTableAction('view', $row);
+
+    $this->actingAs(plainUser(), 'web');
+    $tab()->assertMountedActionModalSee('/etc/apache2/sites-enabled/shop.conf')
+        ->assertMountedActionModalDontSee(['SetEnv DB_PASSWORD', 'IncludeOptional']);
+
+    app('auth')->forgetGuards();
+    $this->actingAs(adminUser(), 'web');
+    $tab()->assertMountedActionModalSee('IncludeOptional');
+});
+
+it('never returns the Apache file contents through the read API', function () {
+    $server = apacheServer();
+    [, $token] = readClient();
+
+    $files = readApi($this, $token, "servers/{$server->slug}/sections/apache")->assertOk()->json('data.data.files');
+
+    expect(array_column($files, 'path'))->toContain('/etc/apache2/sites-enabled/shop.conf')
+        ->and(array_key_exists('content', $files[0]))->toBeFalse()
+        ->and($files[0])->toHaveKeys(['path', 'order', 'size', 'too_large']);
 });
