@@ -158,7 +158,7 @@ it('keeps the history when old section states are pruned', function () {
     historyPost($this, $token, historyPackages([historyPkg('curl', '8.5.0-2ubuntu10.5')]));
     historyPost($this, $token, historyPackages([historyPkg('curl', '8.5.0-2ubuntu10.6')]));
     historyPost($this, $token, historyPackages([historyPkg('curl', '8.5.0-2ubuntu10.7')]));
-    $this->travel(40)->days();
+    $this->travel(100)->days();
 
     $this->artisan('discover:prune-snapshots')->assertSuccessful();
 

@@ -9,7 +9,7 @@ fenêtre ; l'exporter en choisissant les serveurs et les informations.
 
 Rien de neuf côté agent. La section horaire `packages` (agent ≥ 0.5) donne la liste dpkg (`ii`/`hi`) avec la version et
 la date d'installation (`installed_at`, mtime du `.list` dpkg). `server_sections` en garde un nouvel état à chaque
-changement, mais seulement 30 jours (`discover:prune-snapshots`) et sans différence calculée.
+changement, mais seulement 90 jours (30 jusqu'au 28/12/2026 ; `discover:prune-snapshots`) et sans différence calculée.
 
 ## Données
 

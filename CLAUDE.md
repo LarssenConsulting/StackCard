@@ -24,7 +24,7 @@ sh integration/run.sh                                 # Ubuntu 24.04 end-to-end 
 ./vendor/bin/pest --filter="links a site"             # one test
 php artisan serve                                     # /admin (MFA is required on first login)
 php artisan make:filament-user                        # create an account: admin if it is the first, otherwise `user`
-php artisan discover:prune-snapshots                  # retention (also scheduled daily 03:00)
+php artisan discover:prune-snapshots                  # retention: snapshots and section states older than 90 days (Snapshot::RETENTION_DAYS), scheduled daily 03:00
 php artisan discover:backfill-package-changes         # rebuild package_changes from the kept packages states (idempotent)
 DISCOVER_AI_DRIVER=cli php artisan queue:work --stop-when-empty   # run pending AI reviews now (claude -p); the scheduler does it every minute
 php artisan discover:check-docker-images              # ask public registries for the digest of each used tag (scheduled hourly; --force)

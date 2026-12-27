@@ -7,7 +7,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Snapshot extends Model
 {
-    public const RETENTION_DAYS = 30;
+    /** A quarter of history: older snapshots and section states go (discover:prune-snapshots, every night). */
+    public const RETENTION_DAYS = 90;
 
     protected $fillable = [
         'server_id', 'received_at', 'source_ip', 'schema_version', 'payload', 'error_count', 'warnings',

@@ -197,7 +197,7 @@ Traefik, ne pas activer `forwardedHeaders.insecure`). Le central ne doit pas êt
 
 ## 6. Tâches planifiées
 
-La purge des snapshots (30 jours, le dernier de chaque serveur est toujours gardé) tourne chaque
+La purge des snapshots (90 jours, le dernier de chaque serveur est toujours gardé) tourne chaque
 nuit à 3 h, la vérification des images Docker toutes les heures, et la file d'attente (analyses IA) est
 vidée chaque minute, via le planificateur Laravel (pas de démon `queue:work` à installer) :
 
