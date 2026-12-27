@@ -243,6 +243,12 @@ class Server extends Model
             ->first();
     }
 
+    /** AI reviews of the Apache configuration, newest last. */
+    public function apacheConfigReviews(): HasMany
+    {
+        return $this->hasMany(ApacheConfigReview::class);
+    }
+
     /** Packages installed, upgraded, downgraded or removed (App\Support\PackageHistory), kept without limit. */
     public function packageChanges(): HasMany
     {

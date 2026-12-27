@@ -108,6 +108,9 @@ def sysctl_files(**values):
 # Traps planted where the five remaining sections read free text or user files.
 APACHE_VALUE_TRAP = "ApacheValueTrap"
 APACHE_ENV_TRAP = "ApacheEnvTrap"
+APACHE_HEADER_TRAP = "ApacheHeaderTrap"
+APACHE_LDAP_TRAP = "ApacheLdapTrap"
+APACHE_PROXY_TRAP = "ApacheProxyTrap"
 LOCK_VERSION_TRAP = "LockVersionTrap"
 LOCK_DIST_TRAP = "LockDistTrap"
 NODE_RESOLVED_TRAP = "NodeResolvedTrap"
@@ -122,6 +125,9 @@ APACHE_CONF = (
     f"SetEnv DB_PASSWORD {APACHE_ENV_TRAP}\n"
     f"LimitRequestFieldSize 8190 token={APACHE_VALUE_TRAP}\n"
     "AllowOverride None\n"
+    f"RequestHeader set Authorization \"Bearer {APACHE_HEADER_TRAP}\"\n"
+    f"AuthLDAPBindPassword {APACHE_LDAP_TRAP}\n"
+    f"ProxyPass /backend http://deploy:{APACHE_PROXY_TRAP}@10.0.0.5/\n"
 )
 COMPOSER_LOCK = json.dumps({"packages": [
     {"name": "good/pkg", "version": "1.2.3", "dist": {"url": f"https://u:{LOCK_DIST_TRAP}@h.example/p.zip"}},
@@ -153,6 +159,9 @@ def apache_runner(cmd, **kwargs):
         return "Loaded Modules:\n core_module (static)\n"
     if cmd[:2] == ["apache2ctl", "-S"]:
         return "VirtualHost configuration:\n*:80 shop.test (/etc/apache2/sites-enabled/shop.conf:1)\n"
+    if cmd == ["apache2ctl", "-t", "-D", "DUMP_INCLUDES"]:  # 0.11: the whole files leave, masked
+        return ("Included configuration files:\n  (*) /etc/apache2/conf-available/security.conf\n"
+                "    (2) /etc/apache2/sites-enabled/shop.conf\n")
     raise AssertionError(cmd)
 
 
@@ -511,6 +520,7 @@ class AcceptanceTest(unittest.TestCase):
         )
         self.assertEqual(envelopes["apache"]["source_errors"], {})
         self.assertTrue(envelopes["apache"]["data"]["directives"])
+        self.assertEqual([f["content"] is not None for f in envelopes["apache"]["data"]["files"]], [True, True])
         self.assertEqual(
             [(p["name"], p["version"]) for p in envelopes["site_dependencies"]["data"][0]["composer"]],
             [("bad/pkg", None), ("good/pkg", "1.2.3")],
@@ -528,7 +538,8 @@ class AcceptanceTest(unittest.TestCase):
         dump = json.dumps(envelopes)
         for secret in (self.RAW_KEY, self.PASSWD_HASH, self.CRON_HASH, self.CRON_PASSWORD, self.UNIT_PASSWORD,
                        self.APT_PASSWORD, self.POOL_AUTH, self.WP_PASSWORD, "$6$",
-                       APACHE_VALUE_TRAP, APACHE_ENV_TRAP, LOCK_VERSION_TRAP, LOCK_DIST_TRAP,
+                       APACHE_VALUE_TRAP, APACHE_ENV_TRAP, APACHE_HEADER_TRAP, APACHE_LDAP_TRAP, APACHE_PROXY_TRAP,
+                       LOCK_VERSION_TRAP, LOCK_DIST_TRAP,
                        NODE_RESOLVED_TRAP, NODE_VERSION_TRAP, DOCKER_ENV_TRAP, DOCKER_LABEL_TRAP,
                        DOCKER_CMD_TRAP):
             self.assertNotIn(secret, dump)

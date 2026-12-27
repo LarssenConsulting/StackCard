@@ -198,7 +198,8 @@ Traefik, ne pas activer `forwardedHeaders.insecure`). Le central ne doit pas êt
 ## 6. Tâches planifiées
 
 La purge des snapshots (30 jours, le dernier de chaque serveur est toujours gardé) tourne chaque
-nuit à 3 h, et la vérification des images Docker toutes les heures, via le planificateur Laravel :
+nuit à 3 h, la vérification des images Docker toutes les heures, et la file d'attente (analyses IA) est
+vidée chaque minute, via le planificateur Laravel (pas de démon `queue:work` à installer) :
 
 ```bash
 echo '* * * * * www-data cd /var/www/discover/central && php artisan schedule:run >> /dev/null 2>&1' \
@@ -220,6 +221,25 @@ sortant vers ces registres. Réglages du `.env` :
   hôte n'est jamais contacté, un registre privé reste « Inconnue ».
 
 À la main : `php artisan discover:check-docker-images` (`--force` pour tout revérifier).
+
+### Analyse IA de la configuration Apache
+
+« Check configuration », sur l'onglet Apache d'un serveur (admins), envoie ses fichiers de configuration (agent
+0.11, valeurs sensibles masquées sur le serveur) à un modèle Claude, qui rend constats et fichiers corrigés. Réglages
+du `.env` :
+
+- `DISCOVER_AI_DRIVER` : `off` (défaut, bouton grisé), `api` en production (API Anthropic, clé
+  `ANTHROPIC_API_KEY`, créée dans la Console Anthropic et facturée à son organisation), ou `cli` sur un poste de
+  développement ou un staging (`claude -p`, avec la connexion Claude Code de la machine : le compte qui exécute la
+  file d'attente, `www-data` par exemple, doit s'être connecté avec `claude` ; plafond par analyse
+  `DISCOVER_AI_MAX_BUDGET_USD`, 2 $ par défaut).
+- `DISCOVER_AI_MODEL` (`claude-sonnet-5-5` par défaut, choisi par banc d'essai : voir
+  `docs/superpowers/specs/2026-12-28-apache-config-review-design.md`) et `DISCOVER_AI_EFFORT` (`medium`).
+- Une analyse prend une à deux minutes et coûte de l'ordre de 0,10 $ avec Sonnet 5.5 pour un serveur de quelques
+  vhosts ; le coût de chacune est affiché. Elle tourne dans la file d'attente `database` : la tâche planifiée
+  ci-dessus suffit. `DB_QUEUE_RETRY_AFTER` doit rester au-dessus de 840 s (900 par défaut).
+
+La configuration quitte le central vers Anthropic : ne l'activez que si c'est acceptable pour vos serveurs.
 
 ## 7. Épinglage de clé (optionnel)
 

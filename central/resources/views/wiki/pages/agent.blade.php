@@ -12,7 +12,7 @@
         ['network', 'ports en écoute, nftables, iptables, Fail2Ban, UFW'],
         ['ssh', 'version d’OpenSSH (sshd -V), configuration effective de sshd (sshd -T : échanges de clés, algorithmes, authentification) et clés hôte (type, taille, empreinte ; jamais la clé privée)'],
         ['php', 'directives PHP effectives par version, pools PHP-FPM, mode PHP de chaque site'],
-        ['apache', 'modules chargés, vhosts et quelques directives choisies'],
+        ['apache', 'modules chargés, vhosts, quelques directives choisies et, depuis l’agent 0.11, chaque fichier de configuration qu’Apache charge, en entier, valeurs sensibles masquées'],
         ['site_dependencies', 'paquets Composer et applications connues, par dossier d’application'],
         ['node_apps', 'processus Node en écoute et dépendances résolues par leur fichier de verrouillage'],
         ['docker', 'version du démon, images et conteneurs (requêtes GET uniquement)'],

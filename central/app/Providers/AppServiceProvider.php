@@ -2,6 +2,9 @@
 
 namespace App\Providers;
 
+use App\Support\ApacheReview\AnthropicApiReviewer;
+use App\Support\ApacheReview\ClaudeCliReviewer;
+use App\Support\ApacheReview\Reviewer;
 use App\Support\DisplaySettings;
 use App\Support\TrustedProxyList;
 use Filament\Schemas\Schema;
@@ -20,7 +23,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // AI review of the Apache configuration: claude -p (development, staging) or the Messages API (production).
+        $this->app->bind(Reviewer::class, fn () => match (config('discover.ai.driver')) {
+            'api' => new AnthropicApiReviewer(config('discover.ai.api_key')),
+            'cli' => new ClaudeCliReviewer,
+            default => throw new \RuntimeException('Analyse IA désactivée (DISCOVER_AI_DRIVER)'),
+        });
     }
 
     /**

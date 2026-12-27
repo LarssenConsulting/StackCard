@@ -57,9 +57,21 @@ X_CONF = """\
 """
 
 
+DUMP_CMD = "apache2ctl -t -D DUMP_INCLUDES"
+
+
+def dump_includes(files):
+    """What `apache2ctl -t -D DUMP_INCLUDES` prints for these files, apache2.conf first."""
+    paths = sorted(files, key=lambda p: (not p.endswith("/apache2.conf"), p))
+    lines = ["Included configuration files:"]
+    for index, path in enumerate(paths):
+        lines.append(f"  (*) {path}" if index == 0 else f"    ({index * 10}) {path}")
+    return "\n".join(lines) + "\n"
+
+
 def make(files=None, outputs=None, walk=None, links=None, targets=None, walk_errors=()):
     files = {} if files is None else files
-    outputs = {"apache2ctl -M": CTL_M, "apache2ctl -S": CTL_S} if outputs is None else outputs
+    outputs = {"apache2ctl -M": CTL_M, "apache2ctl -S": CTL_S, DUMP_CMD: dump_includes(files)} if outputs is None else outputs
 
     def runner(cmd, **kw):
         out = outputs.get(" ".join(cmd))
@@ -157,7 +169,7 @@ class LinkTest(unittest.TestCase):
     def test_link_outside_root_is_read_directly(self):
         files = {self.LINK: "unused"}
         result = make(files, links={self.LINK: "/srv/app/x.conf"}, targets={"/srv/app/x.conf": "Protocols h2\n"},
-                      outputs={"apache2ctl -M": CTL_M, "apache2ctl -S": ""})
+                      outputs={"apache2ctl -M": CTL_M, "apache2ctl -S": "", DUMP_CMD: dump_includes(files)})
         self.assertEqual(
             [(d["file"], d["line"], d["enabled"]) for d in result.data["directives"]],
             [("/srv/app/x.conf", 1, True)],
@@ -230,3 +242,126 @@ class FailureTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+VHOST = """\
+<VirtualHost *:443>
+\tServerName shop.example
+\tDocumentRoot /var/www/shop/public
+\tSSLEngine on
+\tSSLCertificateFile /etc/ssl/certs/shop.crt
+\tSSLCertificateKeyFile /etc/ssl/private/shop.key
+\tProtocols h2 http/1.1
+\t<Directory /var/www/shop>
+\t\tOptions -Indexes +FollowSymLinks
+\t\tAllowOverride None
+\t\tRequire all granted
+\t</Directory>
+\t<FilesMatch \\.php$>
+\t\tSetHandler "proxy:unix:/run/php/php8.3-fpm.sock|fcgi://localhost"
+\t</FilesMatch>
+\tHeader always set Strict-Transport-Security "max-age=63072000"
+\tRewriteEngine On
+\tRewriteRule ^/old/(.*)$ /new/$1 [R=301,L]
+\tProxyPass /api http://127.0.0.1:3000/api
+\tErrorLog ${APACHE_LOG_DIR}/shop-error.log
+\tCustomLog ${APACHE_LOG_DIR}/shop-access.log combined
+</VirtualHost>
+"""
+
+
+class ConfigFilesTest(unittest.TestCase):
+    def test_parse_dump_includes_in_load_order(self):
+        out = """Included configuration files:
+  (*) /etc/apache2/apache2.conf
+    (146) /etc/apache2/mods-enabled/ssl.load
+    (147) /etc/apache2/mods-enabled/ssl.conf
+      (12) /etc/letsencrypt/options-ssl-apache.conf
+    (225) /etc/apache2/sites-enabled/shop.conf
+"""
+        self.assertEqual(section.parse_dump_includes(out), [
+            "/etc/apache2/apache2.conf", "/etc/apache2/mods-enabled/ssl.load", "/etc/apache2/mods-enabled/ssl.conf",
+            "/etc/letsencrypt/options-ssl-apache.conf", "/etc/apache2/sites-enabled/shop.conf",
+        ])
+
+    def test_files_in_load_order_with_their_content_and_no_load_file(self):
+        files = {"/etc/apache2/apache2.conf": APACHE2_CONF, "/etc/apache2/mods-enabled/ssl.load": "LoadModule ssl_module x\n",
+                 "/etc/apache2/sites-enabled/shop.conf": VHOST}
+        data = make(files).data["files"]
+        self.assertEqual([f["path"] for f in data], ["/etc/apache2/apache2.conf", "/etc/apache2/sites-enabled/shop.conf"])
+        self.assertEqual([f["order"] for f in data], [0, 1])
+        self.assertEqual(data[1]["content"], VHOST)  # an ordinary vhost leaves unchanged
+        self.assertEqual(data[1]["size"], len(VHOST.encode()))
+        self.assertFalse(data[1]["too_large"])
+
+    def test_secrets_are_masked(self):
+        conf = """<VirtualHost *:80>
+\tSetEnv DB_PASSWORD hunter2
+\tSetEnv APP_ENV production
+\tSetEnvIf Host example API_TOKEN=abc123
+\tRequestHeader set Authorization "Basic dXNlcjpwYXNz"
+\tRequestHeader set X-Api-Key 0123456789abcdef
+\tHeader set X-Frame-Options SAMEORIGIN
+\tAuthLDAPBindPassword "s3cr3t"
+\tDBDParams "host=db user=app pass=dbpass"
+\tProxyPass /x http://admin:pw@10.0.0.5/
+</VirtualHost>
+"""
+        content = make({"/etc/apache2/apache2.conf": APACHE2_CONF, "/etc/apache2/sites-enabled/s.conf": conf}).data["files"][1]["content"]
+        for secret in ("hunter2", "abc123", "dXNlcjpwYXNz", "0123456789abcdef", "s3cr3t", "dbpass", "admin:pw"):
+            self.assertNotIn(secret, content)
+        for kept in ("SetEnv APP_ENV production", "X-Frame-Options SAMEORIGIN", "SetEnv DB_PASSWORD ***"):
+            self.assertIn(kept, content)
+
+    def test_large_file_keeps_its_path_without_content(self):
+        big = "# x\n" * (section.FILE_LIMIT // 4 + 10)
+        data = make({"/etc/apache2/apache2.conf": APACHE2_CONF, "/etc/apache2/sites-enabled/big.conf": big}).data["files"]
+        self.assertEqual(data[1]["content"], None)
+        self.assertTrue(data[1]["too_large"])
+        self.assertEqual(data[1]["size"], len(big.encode()))
+
+    def test_total_limit(self):
+        chunk = "# y\n" * (section.FILE_LIMIT // 4 - 10)
+        files = {"/etc/apache2/apache2.conf": APACHE2_CONF}
+        files.update({f"/etc/apache2/sites-enabled/s{i:02}.conf": chunk for i in range(12)})
+        data = make(files).data["files"]
+        sent = sum(len(f["content"].encode()) for f in data if f["content"] is not None)
+        self.assertLessEqual(sent, section.TOTAL_LIMIT)
+        self.assertTrue(data[-1]["too_large"])
+
+    def test_unreadable_file_is_kept_without_content(self):
+        files = {"/etc/apache2/apache2.conf": APACHE2_CONF}
+        result = make(files, outputs={"apache2ctl -M": CTL_M, "apache2ctl -S": CTL_S,
+                                      DUMP_CMD: dump_includes({**files, "/etc/apache2/sites-enabled/gone.conf": ""})})
+        gone = result.data["files"][1]
+        self.assertEqual((gone["path"], gone["content"], gone["size"]), ("/etc/apache2/sites-enabled/gone.conf", None, None))
+        self.assertIn("read /etc/apache2/sites-enabled/gone.conf", result.source_errors)
+
+    def test_dump_failure_is_null_with_source_error(self):
+        result = make(FILES, outputs={"apache2ctl -M": CTL_M, "apache2ctl -S": CTL_S,
+                                      DUMP_CMD: util.CommandError("AH00526: Syntax error")})
+        self.assertIsNone(result.data["files"])
+        self.assertIn(DUMP_CMD, result.source_errors)
+        self.assertIsNotNone(result.data["vhosts"])
+
+
+class RedactConfigTest(unittest.TestCase):
+    def test_continued_lines_defines_quoted_values_rewrite_env_and_secret_directives(self):
+        conf = (
+            "SetEnv DB_PASSWORD \\\n    hunter2\n"
+            "Define API_SECRET topsecret\n"
+            "Define SITE_NAME shop\n"
+            "SetEnvIf Host example API_TOKEN=\"quoted value\" MODE=prod\n"
+            "RewriteRule ^/x$ - [E=APP_KEY:rewritekey,E=LANG:fr]\n"
+            "OIDCClientSecret oidcsecret\n"
+            "OIDCCryptoPassphrase oidcpass\n"
+            "AuthDBDUserPassword dbdpass\n"
+            "SSLPassPhraseDialog exec:/usr/share/apache2/ask-for-passphrase\n"
+        )
+        masked = section.redact_config(conf)
+        for secret in ("hunter2", "topsecret", "quoted value", "rewritekey", "oidcsecret", "oidcpass", "dbdpass"):
+            self.assertNotIn(secret, masked)
+        for kept in ("Define SITE_NAME shop", "MODE=prod", "SSLPassPhraseDialog exec:/usr/share/apache2/ask-for-passphrase"):
+            self.assertIn(kept, masked)
+        # The general `redact` masks the rest of a word after a secret name: over-masking, marked by ***, is the rule.
+        self.assertIn("[E=APP_KEY:***", masked)

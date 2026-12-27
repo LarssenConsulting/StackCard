@@ -1,9 +1,14 @@
-"""Section `apache`: loaded modules, vhosts and a few allow-listed directives.
+"""Section `apache`: loaded modules, vhosts, a few allow-listed directives and, since 0.11, the config files.
 
-Scope: only `*.conf` files are scanned (not `.load` files, `envvars`...).
-Only the directives of `defaults.APACHE_DIRECTIVES` leave the server, as file, line and
-value (never a whole config file). Everything under /etc/apache2 is scanned, including
-`*-available`; `enabled` tells whether Apache loads the file.
+`directives`: only `*.conf` files are scanned (not `.load` files, `envvars`...), only the directives of
+`defaults.APACHE_DIRECTIVES` leave, as file, line and value. Everything under /etc/apache2 is scanned,
+including `*-available`; `enabled` tells whether Apache loads the file.
+
+`files` (0.11): every file Apache loads, in load order, as `apache2ctl -t -D DUMP_INCLUDES` lists it (files
+included from outside /etc/apache2 too), except `.load` files, so the central can show it and have it reviewed.
+Each one is read as a file anyone may control (`util.read_regular_file`), capped (FILE_LIMIT each, TOTAL_LIMIT
+in all: past them, the path and size only), and masked: `redact_config` (secret-looking environment variables,
+credential headers, LDAP and DBD passwords), then `redact`. Best effort, like every free text the agent sends.
 """
 
 import os
@@ -11,12 +16,33 @@ import re
 
 from discover_agent import util
 from discover_agent.collectors import apache as ctl
-from discover_agent.redact import redact
+from discover_agent.redact import MASK, redact
 from discover_agent.sections.core import Collected, describe, read_source
 from discover_agent.sections.defaults import APACHE_DIRECTIVES
 from discover_agent.sections.tools import run_tool
 
 APACHE_ROOT = "/etc/apache2"
+DUMP_INCLUDES = ["apache2ctl", "-t", "-D", "DUMP_INCLUDES"]
+FILE_LIMIT = 256 * 1024
+TOTAL_LIMIT = 2 * 1024 * 1024
+
+_DUMP_LINE = re.compile(r"^\s*\((?:\*|\d+)\)\s+(/\S.*?)\s*$")
+# Apache joins a line ending with a backslash to the next one: so does the masking, or a value on the next line escapes it.
+_CONTINUATION = re.compile(r"\\\r?\n[ \t]*")
+_SETENV = re.compile(r"^(\s*(?:SetEnv|Define)\s+)(\S+)(\s+)\S.*$", re.IGNORECASE)
+_SETENVIF = re.compile(r"^\s*(?:SetEnvIf|SetEnvIfNoCase|SetEnvIfExpr|BrowserMatch|BrowserMatchNoCase)\s", re.IGNORECASE)
+_ASSIGNMENT = re.compile(r"(?<![\w-])([!\w.-]+=)(\"[^\"]*\"|'[^']*'|\S+)")
+_REWRITE_ENV = re.compile(r"(\b(?:E|env)=)([\w.-]+)(:)([^,\]]+)", re.IGNORECASE)
+_HEADER = re.compile(
+    r"^(\s*(?:Request)?Header\s+(?:always\s+|onsuccess\s+)?(?:set|append|add|setifempty|merge)\s+)(\S+)(\s+)\S.*$",
+    re.IGNORECASE,
+)
+_SECRET_HEADERS = frozenset({"authorization", "proxy-authorization", "cookie", "set-cookie", "x-api-key", "x-auth-token"})
+# Directives whose whole argument is a secret: the known ones, and any named …Password, …Passphrase or …Secret
+# (OIDCClientSecret, OIDCCryptoPassphrase, AuthDBDUserPassword…). SSLPassPhraseDialog names a program, not a secret.
+_WHOLE_VALUE = re.compile(
+    r"^(\s*(?:AuthLDAPBindPassword|DBDParams|\w*(?:Password|Passphrase|Secret))\s+)\S.*$", re.IGNORECASE
+)
 _CANONICAL = {name.lower(): name for name in APACHE_DIRECTIVES}
 
 
@@ -57,6 +83,54 @@ def parse_directives(text):
 _CTL_S_LINE = re.compile(
     r"(?:port (?P<port>\d+) namevhost|^\S*:(?P<port2>\d+))\s+(?P<name>\S+)\s+\((?P<file>/[^():]+):(?P<line>\d+)\)"
 )
+
+
+def parse_dump_includes(output):
+    """The paths `apache2ctl -t -D DUMP_INCLUDES` lists, in load order."""
+    return [m.group(1) for m in map(_DUMP_LINE.match, output.splitlines()) if m]
+
+
+def _secret_name(name):
+    upper = name.upper()
+    return any(marker in upper for marker in util.SENSITIVE_MARKERS)
+
+
+def redact_config(text):
+    """Mask what an Apache config holds as a secret, line by line, then the general `redact` pass."""
+    lines = []
+    for line in _CONTINUATION.sub(" ", text).split("\n"):
+        line = _REWRITE_ENV.sub(lambda e: e.group(1) + e.group(2) + e.group(3) + MASK if _secret_name(e.group(2)) else e.group(0), line)
+        if (m := _SETENV.match(line)) and _secret_name(m.group(2)):
+            line = m.group(1) + m.group(2) + m.group(3) + MASK
+        elif _SETENVIF.match(line):
+            line = _ASSIGNMENT.sub(lambda a: a.group(1) + MASK if _secret_name(a.group(1)) else a.group(0), line)
+        elif (m := _HEADER.match(line)) and (m.group(2).lower() in _SECRET_HEADERS or _secret_name(m.group(2))):
+            line = m.group(1) + m.group(2) + m.group(3) + MASK
+        elif m := _WHOLE_VALUE.match(line):
+            line = m.group(1) + MASK
+        lines.append(line)
+    return redact("\n".join(lines))
+
+
+def _files(runner, reader, errors):
+    output = read_source(errors, " ".join(DUMP_INCLUDES), lambda: run_tool(runner, DUMP_INCLUDES))
+    if output is None:
+        return None
+    files, total = [], 0
+    for order, path in enumerate(p for p in parse_dump_includes(output) if not p.endswith(".load")):
+        entry = {"path": path, "order": order, "size": None, "content": None, "too_large": False}
+        text = reader(path)
+        if text is None:
+            errors[f"read {path}"] = "unreadable"
+        else:
+            entry["size"] = len(text.encode())
+            if entry["size"] > FILE_LIMIT or total + entry["size"] > TOTAL_LIMIT:
+                entry["too_large"] = True
+            else:
+                entry["content"] = redact_config(text)
+                total += entry["size"]
+        files.append(entry)
+    return files
 
 
 def _ctl_s_entries(output):
@@ -149,4 +223,5 @@ def collect(runner=util.run, reader=util.read_regular_file, walker=walk_files, i
     if output is not None:
         vhosts = _vhosts(output, reader, errors)
     directives = _directives(reader, walker, islink, resolve, read_target, errors)
-    return Collected({"modules": modules, "vhosts": vhosts, "directives": directives}, errors)
+    files = _files(runner, reader, errors)
+    return Collected({"modules": modules, "vhosts": vhosts, "directives": directives, "files": files}, errors)

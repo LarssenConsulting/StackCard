@@ -94,6 +94,7 @@ journalctl -u discover-agent.service
 | Source | Usage |
 |---|---|
 | `apache2ctl -S`, `/etc/apache2/sites-enabled/*` | vhosts actifs, domaines, ports, HTTPS, DocumentRoot, ProxyPass, handler PHP-FPM |
+| `apache2ctl -t -D DUMP_INCLUDES` et les fichiers listés (agent ≥ 0.11) | chaque fichier de configuration qu'Apache charge, en entier, masqué (variables `SetEnv`/`Define`/`SetEnvIf`/`RewriteRule [E=…]` au nom de secret, en-têtes `Authorization`/`Cookie`/clé d'API, directives en `…Password`/`…Passphrase`/`…Secret`, `DBDParams`, identifiants dans les URL), pour l'onglet Apache et l'analyse IA ; 256 Ko par fichier et 2 Mo au total au plus |
 | `/etc/php/*/fpm/pool.d/*.conf` | utilisateur et version PHP des pools |
 | `ss -ltnp`, `/proc/<pid>` | processus Node derrière un `ProxyPass`, son utilisateur, son dossier, systemd/PM2 |
 | `ufw status verbose` | état du pare-feu, politiques par défaut, règles (destination, action, source, IPv4/IPv6, commentaire) |

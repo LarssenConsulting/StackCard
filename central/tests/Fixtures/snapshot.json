@@ -753,6 +753,29 @@
             "value": "All",
             "enabled": true
           }
+        ],
+        "files": [
+          {
+            "path": "/etc/apache2/apache2.conf",
+            "order": 0,
+            "size": 312,
+            "content": "Timeout 300\nKeepAlive On\nUser ${APACHE_RUN_USER}\nGroup ${APACHE_RUN_GROUP}\nErrorLog ${APACHE_LOG_DIR}/error.log\nIncludeOptional mods-enabled/*.load\nIncludeOptional mods-enabled/*.conf\nInclude ports.conf\n<Directory /var/www/>\n\tOptions Indexes FollowSymLinks\n\tAllowOverride None\n\tRequire all granted\n</Directory>\nIncludeOptional conf-enabled/*.conf\nIncludeOptional sites-enabled/*.conf\n",
+            "too_large": false
+          },
+          {
+            "path": "/etc/apache2/sites-enabled/shop.conf",
+            "order": 1,
+            "size": 420,
+            "content": "<VirtualHost *:443>\n\tServerName shop.example.com\n\tDocumentRoot /var/www/shop/public\n\tSSLEngine on\n\tSSLCertificateFile /etc/letsencrypt/live/shop.example.com/fullchain.pem\n\tSSLCertificateKeyFile /etc/letsencrypt/live/shop.example.com/privkey.pem\n\tSetEnv DB_PASSWORD ***\n\t<FilesMatch \\.php$>\n\t\tSetHandler \"proxy:unix:/run/php/php8.3-fpm.sock|fcgi://localhost\"\n\t</FilesMatch>\n</VirtualHost>\n",
+            "too_large": false
+          },
+          {
+            "path": "/etc/apache2/sites-enabled/huge.conf",
+            "order": 2,
+            "size": 300000,
+            "content": null,
+            "too_large": true
+          }
         ]
       }
     },
