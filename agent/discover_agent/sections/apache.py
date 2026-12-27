@@ -95,6 +95,12 @@ def _secret_name(name):
     return is_secret_name(name.strip("\"'").rstrip("=:"))
 
 
+def _secret_header(name):
+    """A credential header, named as mod_headers reads it: quotes and a trailing colon ignored, any case."""
+    name = name.strip("\"'").rstrip(":").lower()
+    return name in _SECRET_HEADERS or _secret_name(name)
+
+
 def redact_config(text):
     """Mask what an Apache config holds as a secret, line by line, then the general `redact` pass."""
     lines = []
@@ -104,7 +110,7 @@ def redact_config(text):
             line = m.group(1) + m.group(2) + m.group(3) + MASK
         elif _SETENVIF.match(line):
             line = _ASSIGNMENT.sub(lambda a: a.group(1) + MASK if _secret_name(a.group(1)) else a.group(0), line)
-        elif (m := _HEADER.match(line)) and (m.group(2).strip("\"'").lower() in _SECRET_HEADERS or _secret_name(m.group(2))):
+        elif (m := _HEADER.match(line)) and _secret_header(m.group(2)):
             line = m.group(1) + m.group(2) + m.group(3) + MASK
         elif m := _WHOLE_VALUE.match(line):
             line = m.group(1) + MASK

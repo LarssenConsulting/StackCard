@@ -378,3 +378,15 @@ class RedactConfigTest(unittest.TestCase):
         for secret in ("pwdvalue", "authvalue", "quotedkey", "quotedheader"):
             self.assertNotIn(secret, masked)
         self.assertIn("SetEnv AUTHOR_NAME Alice", masked)  # AUTH only marks a secret as a whole word, as in redact
+
+    def test_header_names_with_a_trailing_colon(self):
+        conf = (
+            "RequestHeader set Authorization: \"Basic colonheader\"\n"
+            "RequestHeader set \"Authorization:\" \"Basic quotedcolon\"\n"
+            "Header set Set-Cookie: \"sid=cookievalue\"\n"
+            "Header set X-Frame-Options: SAMEORIGIN\n"
+        )
+        masked = section.redact_config(conf)
+        for secret in ("colonheader", "quotedcolon", "cookievalue"):
+            self.assertNotIn(secret, masked)
+        self.assertIn("X-Frame-Options: SAMEORIGIN", masked)
