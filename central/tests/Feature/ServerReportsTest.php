@@ -247,3 +247,19 @@ it('flags expired and soon-expiring certificates in the summary, and merges the 
     expect($shop['https'])->toBeTrue()
         ->and(collect($data['sites'])->where('name', 'shop.example.com'))->toHaveCount(1);
 });
+
+it('lets admins alone delete a server, which takes its reports with it', function () {
+    $server = reportServer();
+    app(GenerateServerReports::class)($server, null, ['client'], ...period());
+
+    $this->actingAs(plainUser(), 'web');
+    Livewire::test(EditServer::class, ['record' => $server->getRouteKey()])->assertActionHidden('delete');
+    expect(auth()->user()->can('delete', $server))->toBeFalse()
+        ->and(auth()->user()->can('update', $server))->toBeTrue()
+        ->and(auth()->user()->can('viewAny', Server::class))->toBeTrue();
+
+    app('auth')->forgetGuards();
+    $this->actingAs(adminUser(), 'web');
+    Livewire::test(EditServer::class, ['record' => $server->getRouteKey()])->callAction('delete');
+    expect(Server::find($server->id))->toBeNull()->and(ServerReport::count())->toBe(0);
+});
