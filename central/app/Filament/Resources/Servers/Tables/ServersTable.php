@@ -9,6 +9,7 @@ use App\Filament\Resources\Servers\Actions\TagServersBulkAction;
 use App\Filament\Resources\Servers\Actions\UpgradeAgentAction;
 use App\Filament\Resources\Servers\RelationManagers\PhpRelationManager;
 use App\Filament\Resources\Servers\Schemas\ServerStatus;
+use App\Models\Client;
 use App\Models\Server;
 use App\Models\ServerPhpVersion;
 use App\Models\ServerUpdate;
@@ -33,7 +34,7 @@ class ServersTable
     public static function configure(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => $query->with(['phpVersions', 'phpUpdates', 'tags', 'apacheUpdate']))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['phpVersions', 'phpUpdates', 'tags', 'apacheUpdate', 'client']))
             // The manual order (admins, the same for everyone); a header sort is only temporary.
             ->defaultSort('sort_order')
             ->reorderable('sort_order', fn () => auth()->user()?->isAdmin() === true)
@@ -49,6 +50,12 @@ class ServersTable
                     ->sortable()
                     ->copyable()
                     ->description(fn (Server $record) => $record->isSlugLocked() ? null : 'non figé')
+                    ->placeholder('—'),
+                TextColumn::make('client.name')
+                    ->label('Client')
+                    ->searchable()
+                    ->sortable()
+                    ->toggleable()
                     ->placeholder('—'),
                 TextColumn::make('tags.name')
                     ->label('Tags')
@@ -184,6 +191,11 @@ class ServersTable
                     Server::STATUS_PENDING => 'En attente',
                     Server::STATUS_REVOKED => 'Révoqué',
                 ]),
+                SelectFilter::make('client')
+                    ->label('Client')
+                    ->relationship('client', 'name')
+                    ->preload()
+                    ->visible(fn () => Client::query()->exists()),
                 SelectFilter::make('tags')
                     ->label('Tag')
                     ->relationship('tags', 'name')

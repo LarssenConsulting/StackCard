@@ -7,9 +7,11 @@ use App\Support\ServerSlug;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Facades\Log;
 use Laravel\Sanctum\HasApiTokens;
 
 class Server extends Model
@@ -17,7 +19,9 @@ class Server extends Model
     use HasApiTokens;
 
     public const STATUS_PENDING = 'pending';
+
     public const STATUS_ACTIVE = 'active';
+
     public const STATUS_REVOKED = 'revoked';
 
     public const AGENT_ABILITY = 'inventory:write';
@@ -31,7 +35,7 @@ class Server extends Model
     protected $fillable = [
         'name', 'hostname', 'fqdn', 'machine_id', 'primary_ip', 'primary_ipv6', 'os', 'kernel', 'virtualization',
         'apache_version', 'mysql_version', 'docker_version', 'agent_version', 'status', 'last_seen_at',
-        'last_source_ip', 'notes', 'ufw_status', 'ufw_logging', 'ufw_default_incoming',
+        'last_source_ip', 'notes', 'client_id', 'ufw_status', 'ufw_logging', 'ufw_default_incoming',
         'ufw_default_outgoing', 'ufw_default_routed', 'slug', 'connect_address', 'connect_port',
         'ansible_excluded',
     ];
@@ -48,6 +52,11 @@ class Server extends Model
 
     protected static function booted(): void
     {
+        // The database deletes the report rows with the server; their files must go too.
+        static::deleting(function (Server $server) {
+            $server->reports()->get()->each->delete();
+        });
+
         // Sortable as a number: 0.10.0 after 0.9.1.
         static::saving(function (Server $server) {
             if ($server->isDirty('agent_version')) {
@@ -90,7 +99,7 @@ class Server extends Model
         static::query()->whereKey($this->getKey())->update(['slug' => $slug]);
         $this->refresh();
 
-        \Illuminate\Support\Facades\Log::warning('discover.slug.renamed', [
+        Log::warning('discover.slug.renamed', [
             'server_id' => $this->getKey(), 'from' => $old, 'to' => $slug, 'user_id' => auth()->id(),
         ]);
     }
@@ -241,6 +250,18 @@ class Server extends Model
                 && $update->candidate_version !== $php->package_version)
             ->sortBy([['security', 'desc'], ['id', 'asc']])
             ->first();
+    }
+
+    /** The customer this server belongs to (its logo goes on the reports). */
+    public function client(): BelongsTo
+    {
+        return $this->belongsTo(Client::class);
+    }
+
+    /** PDF reports generated for this server (admins only). */
+    public function reports(): HasMany
+    {
+        return $this->hasMany(ServerReport::class);
     }
 
     /** AI reviews of the Apache configuration, newest last. */

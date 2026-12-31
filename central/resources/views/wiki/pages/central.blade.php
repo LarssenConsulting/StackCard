@@ -103,6 +103,21 @@
         ailleurs, dans l’administration et dans l’API.
     </p>
 
+    <h2 id="rapports">Rapports PDF et clients</h2>
+    <p>
+        Sur la fiche d’un serveur, « Générer un rapport » (admins) produit un rapport PDF à partager : le <strong>rapport client</strong>,
+        pour un dirigeant, en langage clair (état général, sites et certificats, maintenance de la période, PHP, ce qui reste à faire),
+        le <strong>rapport RSSI</strong>, avec le détail technique (mises à jour en attente paquet par paquet, paquets changés,
+        OpenSSH, pare-feu et services exposés, conteneurs, constats de l’analyse Apache), ou les deux, pour une période choisie.
+        Les deux commencent par la même synthèse calculée à partir des données, sans IA : un point vert, orange ou rouge par sujet.
+    </p>
+    <ul>
+        <li>En-tête : la société (nom, coordonnées, logo dans « Réglages généraux ») et le logo du client du serveur. Les clients se
+            créent dans « Réglages » et se choisissent sur la fiche du serveur ; la liste des serveurs a une colonne et un filtre « Client ».</li>
+        <li>Les rapports restent dans StackCard : onglet « Rapports » de la fiche et page « Rapports », pour les télécharger ou les
+            supprimer. Tout est réservé aux admins : un rapport décrit les faiblesses d’un serveur.</li>
+    </ul>
+
     <h2 id="historique">Historique des paquets</h2>
     <p>
         À chaque inventaire, le central compare la liste des paquets à la précédente et note ce qui a changé :

@@ -68,6 +68,13 @@ class ServerForm
                     ->label('Exclure de l’inventaire Ansible')
                     ->helperText('Le serveur reste dans StackCard, mais Ansible (Semaphore) ne le voit plus : par exemple un bastion joignable seulement par VPN.')
                     ->disabled(fn () => ! self::isAdmin()),
+                Select::make('client_id')
+                    ->label('Client')
+                    ->helperText('Son logo figure sur les rapports PDF du serveur. Les clients se gèrent dans Réglages.')
+                    ->relationship('client', 'name')
+                    ->searchable()
+                    ->preload()
+                    ->disabled(fn () => ! self::isAdmin()),
                 Select::make('tags')
                     ->label('Tags')
                     ->helperText('Chaque tag est un groupe Ansible tag_<identifiant> : Semaphore peut cibler ces serveurs.')

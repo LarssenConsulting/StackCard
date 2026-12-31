@@ -9,6 +9,7 @@
         "php": "^8.4.1",
         "anthropic-ai/sdk": "^1.25",
         "bacon/bacon-qr-code": "^3.1",
+        "dompdf/dompdf": "^3.1",
         "filament/filament": "^5.10",
         "laravel/framework": "^13.17",
         "laravel/sanctum": "^4.0",

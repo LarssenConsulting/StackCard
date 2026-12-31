@@ -2,16 +2,21 @@
 
 namespace App\Filament\Pages;
 
+use App\Support\CompanySettings;
 use App\Support\DisplaySettings;
 use BackedEnum;
 use DateTimeZone;
 use Filament\Actions\Action;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\Form;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use UnitEnum;
@@ -46,6 +51,9 @@ class Settings extends Page
         $this->form->fill([
             'timezone' => DisplaySettings::timezone(),
             'date_format' => DisplaySettings::dateFormat(),
+            'company_name' => CompanySettings::name(),
+            'company_details' => CompanySettings::details(),
+            'company_logo' => CompanySettings::logoPath(),
         ]);
     }
 
@@ -56,16 +64,41 @@ class Settings extends Page
         return $schema
             ->statePath('data')
             ->components([
-                Select::make('timezone')
-                    ->label('Fuseau horaire')
-                    ->helperText('Pour l’affichage uniquement : la base et l’API restent en UTC.')
-                    ->options(array_combine($timezones, $timezones))
-                    ->searchable()
-                    ->required(),
-                Select::make('date_format')
-                    ->label('Format de date')
-                    ->options(DisplaySettings::DATE_FORMATS)
-                    ->required(),
+                Section::make('Affichage')
+                    ->columns(2)
+                    ->schema([
+                        Select::make('timezone')
+                            ->label('Fuseau horaire')
+                            ->helperText('Pour l’affichage uniquement : la base et l’API restent en UTC.')
+                            ->options(array_combine($timezones, $timezones))
+                            ->searchable()
+                            ->required(),
+                        Select::make('date_format')
+                            ->label('Format de date')
+                            ->options(DisplaySettings::DATE_FORMATS)
+                            ->required(),
+                    ]),
+                Section::make('Société')
+                    ->description('En tête des rapports PDF de serveur, avec le logo du client du serveur.')
+                    ->columns(2)
+                    ->schema([
+                        TextInput::make('company_name')->label('Nom')->maxLength(120),
+                        FileUpload::make('company_logo')
+                            ->label('Logo')
+                            ->helperText('PNG ou JPEG, 1 Mo au plus.')
+                            ->image()
+                            ->acceptedFileTypes(['image/png', 'image/jpeg'])
+                            ->maxSize(1024)
+                            ->disk('local')
+                            ->directory('branding')
+                            ->visibility('private'),
+                        Textarea::make('company_details')
+                            ->label('Coordonnées')
+                            ->helperText('Adresse, téléphone, e-mail, site : une information par ligne.')
+                            ->rows(4)
+                            ->maxLength(1000)
+                            ->columnSpanFull(),
+                    ]),
             ]);
     }
 
@@ -87,6 +120,7 @@ class Settings extends Page
 
         $state = $this->form->getState();
         DisplaySettings::save($state['timezone'], $state['date_format']);
+        CompanySettings::save($state['company_name'] ?? null, $state['company_details'] ?? null, $state['company_logo'] ?? null);
 
         Notification::make()->title('Réglages enregistrés')->success()->send();
     }
